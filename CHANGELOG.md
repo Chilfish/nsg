@@ -6,26 +6,34 @@ in Chinese and English. Format follows [Keep a Changelog](https://keepachangelog
 
 ## Unreleased
 
+## 1.2.0 - 2027-01-02
+
 ### Added
 
-- Live location map on Home and a full-screen Map page with selectable keyless sources: OpenFreeMap globally, AMap in mainland China (GCJ-02 display only) and Google elsewhere. Map hosts, requests and the way to turn map traffic off are documented under [Network use](android/README.md#network-use).
-- Location facts and **Send now** in Camera details, plus a detailed location status in Home and Settings (off, paused, finding, sharing, services off, permission denied, approximate only).
-- **Use GPS** switch and **Sending accuracy** setting (10, 20, 50 or 100 m); automatic sends skip fixes with a larger horizontal error.
-- Settings hub with grouped categories (Camera, Location, App, About) and focused subpages for Cameras, Connection & sync, Location, Map, Background & permissions and Advanced; each hub row shows a live summary.
+- Live location map on Home and a full-screen Map page. Sources are keyless: OpenFreeMap globally, AMap in mainland China (GCJ-02 display only) and Google elsewhere. Hosts, requests and how to turn map traffic off are documented under [Network use](android/README.md#network-use).
+- Map privacy mask: covers the map with a frosted placeholder and a "Location blurred" chip so screenshots do not reveal the current position. Toggle it on the Home map card, the Map page or Settings → Map; it is off by default.
+- Camera nicknames. Rename a saved camera from the Cameras list or Camera details; the nickname is used across Home, lists, notifications and logs, and survives reconnects.
+- Location facts and **Send now** in Camera details. Home and Settings show a detailed location status: off, paused, finding, sharing, services off, permission denied or approximate only.
+- **Use GPS** switch and **Sending accuracy** setting (10, 20, 50 or 100 m). Automatic sends skip fixes with a larger horizontal error.
+- Settings hub with grouped categories (Camera, Location, App, About) and subpages for Cameras, Connection & sync, Location, Map, Background & permissions and Advanced. Each hub row shows a live summary.
+- About page links to the upstream project and names the AGPL-3.0 licence.
 
 ### Changed
 
-- Location acquisition requires **Use GPS** and either the app in the foreground or an active camera session (connected, connecting, reconnecting or bonding). In the background with no camera session, location updates and the keep-alive loop pause, Home shows "Paused until a camera connects" and the notification shows the camera/watcher state. Turning **Use GPS** on in the background without a camera stays paused until the app returns to the foreground or a camera connects.
-- Every new connection, manual sync and manual send writes the latest known fix without a freshness or accuracy gate. Continuous automatic sends keep freshness, accuracy, distance and interval limits. Fixes without altitude are accepted and encoded at zero altitude.
-- Home shows one location status line per state and a "Last sent" timestamp while sharing. The persistent "Sent to camera" line moved into the timestamp.
+- Location acquisition requires **Use GPS** and either the app in the foreground or an active camera session. In the background with no camera session, location updates and the keep-alive loop pause; Home shows "Paused until a camera connects" and the notification shows the camera or watcher state. Turning **Use GPS** on in the background without a camera stays paused until the app returns to the foreground or a camera connects.
+- New connections, manual syncs and manual sends write the latest known fix without a freshness or accuracy gate. Continuous automatic sends keep freshness, accuracy, distance and interval limits. Fixes without altitude are accepted and encoded at zero altitude.
+- Home shows one location status line per state and a "Last sent" timestamp while sharing; the persistent "Sent to camera" line moved into the timestamp.
 - Home shows a skeleton until the first service state loads. The map stays behind a neutral placeholder and fades in after its style and first camera position are ready. The connectivity chip appears only when the map is offline or its data is unavailable.
 - GEO writes wait for camera acknowledgement before updating the sent state, throttling and the per-session sent count.
+- Screen padding is tighter on Home, Settings and the camera details sheet.
 
 ### Fixed
 
 - Manual send refuses without a usable fix instead of sending a random placeholder payload.
 - GATT writes run through a queue with an operation watchdog, retries and stale-callback guards (ported from upstream PR #34); a dropped write no longer stalls pairing.
+- Camera nicknames are kept after an automatic reconnect or a disconnect and reconnect cycle.
 - The Home header shows the app name instead of "Your camera".
+- The About licence link opens `LICENSE` on the default branch.
 
 ## 1.1.0 - 2027-01-01
 
@@ -59,3 +67,4 @@ First release published from `Chilfish/nsg` with the signed APK and `update-mani
 - Removing the last camera is not undone by the reinstall recovery scan.
 
 [1.1.0]: https://github.com/Chilfish/nsg/compare/v1.0.2...v1.1.0
+[1.2.0]: https://github.com/Chilfish/nsg/compare/v1.1.0...v1.2.0

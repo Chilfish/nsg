@@ -24,7 +24,7 @@
 
 ## 兼容性
 
-最新发布版本是 1.1.0，之后的改动见 [CHANGELOG.md](../CHANGELOG.md)。
+最新发布版本是 1.2.0，版本记录见 [CHANGELOG.md](../CHANGELOG.md)。
 
 相机实测过尼康 Z7 II 和 Z30。理论上支持所有带 SnapBridge 蓝牙 smart-device 模式的 Z 相机，目前只实现了蓝牙模式。手机实测过华为 Mate 40 Pro、华为 MatePad Pro 10.8 和一台 Android 17（API 37）设备。最低支持 Android 13（API 33），目标版本是 Android 17（API 37）。
 
