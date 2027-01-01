@@ -42,6 +42,7 @@ class SendLocationAvailabilityTest {
     @Test
     fun blockedForNonReadyLocationStatus() {
         listOf(
+            LocationStatus.Paused,
             LocationStatus.Waiting,
             LocationStatus.ServicesDisabled,
             LocationStatus.AuthorizationDenied,

@@ -75,6 +75,7 @@
     <string name="home_location_sharing">Sharing your location</string>
     <string name="home_location_locating">Finding your location…</string>
     <string name="home_location_off">Location is off</string>
+    <string name="home_location_paused">Paused until a camera connects</string>
     <string name="home_location_services_disabled">Location Services off</string>
     <string name="home_location_access_denied">Location access denied</string>
     <string name="home_location_access_needed">Location access needed</string>
@@ -196,6 +197,7 @@
     <string name="settings_sync_clock_title">Set camera clock</string>
     <string name="settings_sync_clock_body"></string>
     <string name="settings_gps_title">Use GPS</string>
+    <string name="settings_gps_body">Locates while the app is open or a camera is connected; pauses in the background without a camera</string>
     <string name="settings_location_refresh_title">Location updates</string>
     <string name="settings_location_refresh_body"></string>
     <string name="settings_location_refresh_power_saver">Power saver</string>
@@ -315,6 +317,7 @@
     <string name="send_now_unavailable_not_connected">Connect a camera to send</string>
     <string name="send_now_unavailable_gps_off">GPS is off</string>
     <string name="send_now_unavailable_location_off">Location is off</string>
+    <string name="send_now_unavailable_paused">Paused until a camera connects</string>
     <string name="send_now_unavailable_no_fix">Waiting for a usable fix</string>
     <string name="send_now_unavailable_stale">Waiting for a fresh GPS fix</string>
     <string name="send_now_unavailable_accuracy">GPS accuracy must be within %1$d m</string>

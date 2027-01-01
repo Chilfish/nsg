@@ -114,6 +114,18 @@ private fun PreviewHomeConnected() {
 }
 
 @PreviewLightDark
+@Preview(name = "Home – location paused", showSystemUi = true)
+@Composable
+private fun PreviewHomeLocationPaused() {
+    PreviewApp(
+        previewState(
+            connectionState = ConnectionState.Ready,
+            gps = previewGps.copy(status = LocationStatus.Paused)
+        )
+    )
+}
+
+@PreviewLightDark
 @Preview(name = "Home – approximate location", showSystemUi = true)
 @Composable
 private fun PreviewHomeApproximate() {

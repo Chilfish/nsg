@@ -75,6 +75,7 @@
     <string name="home_location_sharing">正在共享位置</string>
     <string name="home_location_locating">正在定位…</string>
     <string name="home_location_off">定位已关闭</string>
+    <string name="home_location_paused">相机连接后再定位</string>
     <string name="home_location_services_disabled">定位服务已关闭</string>
     <string name="home_location_access_denied">位置权限被拒绝</string>
     <string name="home_location_access_needed">需要位置权限</string>
@@ -196,6 +197,7 @@
     <string name="settings_sync_clock_title">设置相机时间</string>
     <string name="settings_sync_clock_body"></string>
     <string name="settings_gps_title">启用 GPS</string>
+    <string name="settings_gps_body">应用打开或相机连接时定位；后台未连接相机时暂停</string>
     <string name="settings_location_refresh_title">位置更新频率</string>
     <string name="settings_location_refresh_body"></string>
     <string name="settings_location_refresh_power_saver">省电</string>
@@ -314,6 +316,7 @@
     <string name="send_now_unavailable_not_connected">连接相机后才能发送</string>
     <string name="send_now_unavailable_gps_off">GPS 已关闭</string>
     <string name="send_now_unavailable_location_off">定位已关闭</string>
+    <string name="send_now_unavailable_paused">相机连接后再定位</string>
     <string name="send_now_unavailable_no_fix">正在等待可用的定位</string>
     <string name="send_now_unavailable_stale">正在等待新的 GPS 定位</string>
     <string name="send_now_unavailable_accuracy">GPS 精度需在 %1$d 米以内</string>

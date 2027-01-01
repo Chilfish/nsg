@@ -69,8 +69,9 @@ Hero states:
   line, full-width 52dp "Pair a camera" button, and a 20dp `surfaceContainerLow` card with three
   `FeatureRow`s (camera auto-connect, location sharing, clock sync) explaining what pairing buys.
 - **Connected**: `primaryContainer`; pill shows a dot + "Connected"; detail line is location state
-  (Sharing your location / Finding your location… / Location is off), any status hint, and the latest
-  transfer state ("Sending to camera…", "Sent to camera", or "GPS was not sent: …"); actions are a
+  (Sharing your location / Finding your location… / Paused until a camera connects / Location is off),
+  any status hint, and the latest transfer state ("Sending to camera…", "Sent to camera", or
+  "GPS was not sent: …"); actions are a
   52dp "Sync clock & location" button and a full-width `TextButton` "Disconnect". Last-sent time is a
   detailed fact and lives in Camera details only.
 - **In progress** (waiting, reconnecting, scanning, connecting, discovering, pairing, bonding):
@@ -209,8 +210,8 @@ value `bodyMedium` end-aligned weight 1.1, monospace for identifiers):
 Location facts are phone-side and appear in every connection state. The Location card ends with a
 full-width 48dp `FilledTonalButton` "Send now" wired to the service's manual send path. It is enabled
 only while connected, GPS on, and a usable fix is ready, and shows the reason when disabled (not
-connected, GPS off, waiting or rejected fix, sending, or paused after a failed transfer). Last-sent
-time appears here only, not on Home.
+connected, GPS off, waiting or rejected fix, paused until a camera connects, sending, or paused
+after a failed transfer). Last-sent time appears here only, not on Home.
 
 Bottom: a 20dp surface at `errorContainer.copy(alpha = 0.55f)` holding a `TextButton` with `Delete`
 icon and "Remove pairing data" (text in `error`), opening an `AlertDialog` to confirm.
