@@ -24,7 +24,7 @@ class NikonPairingEngineTest {
 
     @Test
     fun capturedStage2FindsSaltSixAndBuildsExpectedStage3() {
-        // Real values captured from the Z50_2 camera handshake.
+        // Fixed protocol vector for the pairing handshake.
         val stage1 = PairingMessage(
             stage = 0x01,
             timestamp = 0x677da144ec13e1dbL,

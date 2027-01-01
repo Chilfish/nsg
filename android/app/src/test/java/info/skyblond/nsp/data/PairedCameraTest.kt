@@ -8,12 +8,12 @@ class PairedCameraTest {
     @Test
     fun jsonRoundTripKeepsClassicAddress() {
         val camera = PairedCamera(
-            name = "Z_30_0000001",
-            address = "AA:BB:CC:DD:EE:01",
+            name = "Mock_Camera_0001",
+            address = "00:11:22:33:44:55",
             addressType = 2,
-            device = 0x12345678L,
-            nonce = 0x09080706L,
-            controllerName = "Android_24117RK2CC_7936",
+            device = 0x0A0B0C0DL,
+            nonce = 0x01020304L,
+            controllerName = "Mock_Controller_0001",
             classicAddress = "AA:BB:CC:DD:EE:02"
         )
         assertEquals(camera, PairedCamera.fromJson(camera.toJson()))
@@ -21,10 +21,25 @@ class PairedCameraTest {
 
     @Test
     fun oldJsonWithoutClassicAddressLoads() {
-        val json = """{"name":"Z_30_0000001","address":"AA:BB:CC:DD:EE:01","addressType":2,""" +
-            """"device":1,"nonce":2,"controllerName":"ctrl"}"""
+        val json = """{"name":"Mock_Camera_0001","address":"00:11:22:33:44:55","addressType":2,""" +
+            """"device":1,"nonce":2,"controllerName":"mock-controller"}"""
         val camera = PairedCamera.fromJson(json)
         assertNull(camera.classicAddress)
-        assertEquals("Z_30_0000001", camera.name)
+        assertNull(camera.serial)
+        assertEquals("Mock_Camera_0001", camera.name)
+    }
+
+    @Test
+    fun jsonRoundTripKeepsSerial() {
+        val camera = PairedCamera(
+            name = "Mock_Camera_0001",
+            address = "00:11:22:33:44:55",
+            addressType = 2,
+            device = 1L,
+            nonce = 2L,
+            controllerName = "mock-controller",
+            serial = "MOCK0001"
+        )
+        assertEquals(camera, PairedCamera.fromJson(camera.toJson()))
     }
 }

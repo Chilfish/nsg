@@ -1,7 +1,9 @@
 package info.skyblond.nsp.service
 
 import info.skyblond.nsp.data.PairedCamera
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -45,5 +47,16 @@ class BleHelpersTest {
     fun rejectsUnmatchedOrMissingIdentity() {
         assertFalse(BleHelpers.matchesSavedCamera(null, null, savedCamera, null))
         assertFalse(BleHelpers.matchesSavedCamera(null, 0xDEADBEEFL, savedCamera, null))
+    }
+
+    @Test
+    fun parsesAwakeAndStandbyAdvertisementStates() {
+        val awake = byteArrayOf(0x99.toByte(), 0x03, 0x01, 0x7A, 0x82.toByte(), 0x25, 0x1E)
+        val standby = byteArrayOf(0x99.toByte(), 0x03, 0x01, 0x7A, 0x82.toByte(), 0x25, 0x1F)
+        assertEquals(false, BleHelpers.parseCameraStandby(awake))
+        assertEquals(true, BleHelpers.parseCameraStandby(standby))
+        assertNull(BleHelpers.parseCameraStandby(byteArrayOf(0x99.toByte(), 0x03, 0x01, 0x7A, 0x82.toByte(), 0x25)))
+        assertNull(BleHelpers.parseCameraStandby(awake.copyOf().also { it[6] = 0x20 }))
+        assertNull(BleHelpers.parseCameraStandby(awake.copyOf().also { it[0] = 0x98.toByte() }))
     }
 }

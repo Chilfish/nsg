@@ -1,0 +1,452 @@
+package info.skyblond.nsp
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import info.skyblond.nsp.ble.CameraInfo
+import info.skyblond.nsp.data.DiscoveredCamera
+import info.skyblond.nsp.data.PairedCamera
+import info.skyblond.nsp.service.ConnectionState
+import info.skyblond.nsp.service.GpsState
+import info.skyblond.nsp.ui.AppActions
+import info.skyblond.nsp.ui.MainViewModel
+import info.skyblond.nsp.ui.NikonApp
+import info.skyblond.nsp.ui.theme.NikonSmartGPSTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * End-to-end UI flows for [NikonApp], driven through a mutable [MainViewModel.UiState] so the
+ * whole navigation, dialog and state-machine wiring is exercised without Bluetooth or a service.
+ */
+@RunWith(AndroidJUnit4::class)
+class NikonAppFlowTest {
+
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private val camera = PairedCamera(
+        name = "Mock_Camera_0001",
+        address = "00:11:22:33:44:55",
+        addressType = 2,
+        device = 0x0A0B0C0DL,
+        nonce = 0x01020304L,
+        controllerName = "Mock_Controller_0001",
+        classicAddress = "00:11:22:33:44:56",
+        serial = "MOCK0001"
+    )
+
+    private val calls = mutableListOf<String>()
+    private var lastSpoofName: String? = null
+    private var lastFixedId: String? = null
+
+    private lateinit var state: MutableState<MainViewModel.UiState>
+
+    private val actions = AppActions(
+        onPair = { calls += "pair" },
+        onPairAgain = { calls += "pairAgain" },
+        onPairCancelled = { calls += "pairCancelled" },
+        onSelectDiscovered = { calls += "select:${it.name}" },
+        onConnect = { calls += "connect:${it.name}" },
+        onDisconnect = { calls += "disconnect" },
+        onSyncNow = { calls += "syncNow" },
+        onAutoExtract = { calls += "autoExtract:${it.name}" },
+        onSetDefault = { calls += "setDefault:${it.name}" },
+        onDelete = { calls += "delete:${it.name}" },
+        onResetPairing = { calls += "resetPairing" },
+        onConnectWithFixedId = { calls += "connectFixedId" },
+        onAutoConnectChange = { calls += "autoConnect:$it" },
+        onSyncClockChange = { calls += "syncClock:$it" },
+        onSpoofNameChange = {
+            lastSpoofName = it
+            calls += "spoofName:$it"
+        },
+        onFixedDeviceIdChange = {
+            lastFixedId = it
+            calls += "fixedId:$it"
+        },
+        onAllowBackground = { calls += "allowBackground" }
+    )
+
+    private fun setApp(
+        initial: MainViewModel.UiState,
+        batteryExempt: Boolean = true
+    ) {
+        state = mutableStateOf(initial)
+        rule.setContent {
+            NikonSmartGPSTheme(darkTheme = false, dynamicColor = false) {
+                NikonApp(
+                    uiState = state.value,
+                    actions = actions,
+                    batteryExempt = batteryExempt
+                )
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    private fun update(transform: (MainViewModel.UiState) -> MainViewModel.UiState) {
+        rule.runOnIdle { state.value = transform(state.value) }
+        rule.waitForIdle()
+    }
+
+    private fun text(id: Int, vararg args: Any): String = rule.activity.getString(id, *args)
+
+    private fun pressBack() {
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+    }
+
+    // -------------------------------------------------------------------------
+    // Home
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun emptyHome_showsPairPromptAndBackgroundBanner() {
+        setApp(
+            MainViewModel.UiState(serviceBound = true),
+            batteryExempt = false
+        )
+
+        rule.onNodeWithText(text(R.string.home_no_camera_title)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.banner_background_title)).assertIsDisplayed()
+
+        rule.onNodeWithText(text(R.string.banner_background_action)).performClick()
+        rule.onNodeWithText(text(R.string.home_pair_camera)).performClick()
+        rule.waitForIdle()
+
+        assert("allowBackground" in calls)
+        assert("pair" in calls)
+        rule.onNodeWithText(text(R.string.pair_instructions_title)).assertIsDisplayed()
+    }
+
+    @Test
+    fun connectedHome_syncDisconnectAndDetails() {
+        setApp(
+            MainViewModel.UiState(
+                serviceBound = true,
+                connectionState = ConnectionState.Ready,
+                savedCameras = listOf(camera),
+                defaultCameraName = camera.name,
+                activeCameraName = camera.name,
+                cameraInfo = CameraInfo(model = "Mock Camera", serial = "MOCK0001", batteryPercent = 78),
+                gpsState = GpsState(
+                    enabled = true,
+                    hasFix = true,
+                    latitude = 39.9,
+                    longitude = 116.4,
+                    lastSentTime = 1_767_000_000_000L
+                )
+            )
+        )
+
+        rule.onNodeWithText(camera.name).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.home_camera_connected)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.home_battery, 78)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.home_serial, "MOCK0001")).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.home_location_sharing)).assertIsDisplayed()
+
+        rule.onNodeWithText(text(R.string.home_sync_now)).performClick()
+        rule.onNodeWithText(text(R.string.home_disconnect)).performClick()
+        rule.waitForIdle()
+        assert("syncNow" in calls)
+        assert("disconnect" in calls)
+
+        // Camera details sheet -> reset pairing confirm dialog.
+        rule.onNodeWithText(text(R.string.home_camera_details)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.details_title)).assertIsDisplayed()
+        rule.onNodeWithText("Mock Camera").assertIsDisplayed()
+        rule.onNodeWithText("78%").assertIsDisplayed()
+        rule.onNodeWithText("0x0A0B0C0D").assertIsDisplayed()
+
+        rule.onNodeWithText(text(R.string.cameras_reset_pairing)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.cameras_reset_pairing_title)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.cameras_reset_pairing_confirm)).performClick()
+        rule.waitForIdle()
+        assert("resetPairing" in calls)
+    }
+
+    @Test
+    fun idleHome_connectStartsPairingAction() {
+        setApp(
+            MainViewModel.UiState(
+                serviceBound = true,
+                savedCameras = listOf(camera),
+                defaultCameraName = camera.name
+            )
+        )
+
+        rule.onNodeWithText(text(R.string.home_camera_waiting)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.home_connect)).performClick()
+        rule.waitForIdle()
+
+        assert("connect:${camera.name}" in calls)
+    }
+
+    @Test
+    fun errorHome_showsReasonAndDetails() {
+        setApp(
+            MainViewModel.UiState(
+                serviceBound = true,
+                connectionState = ConnectionState.Error("Camera disconnected"),
+                savedCameras = listOf(camera),
+                defaultCameraName = camera.name
+            )
+        )
+
+        rule.onNodeWithText(text(R.string.home_error_title)).assertIsDisplayed()
+        rule.onNodeWithText("Camera disconnected").assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.home_error_hint)).assertIsDisplayed()
+    }
+
+    // -------------------------------------------------------------------------
+    // Pair flow
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun pairFlow_searchSelectSuccessAndDone() {
+        setApp(MainViewModel.UiState(serviceBound = true))
+
+        rule.onNodeWithText(text(R.string.home_pair_camera)).performClick()
+        rule.waitForIdle()
+        assert("pair" in calls)
+        rule.onNodeWithText(text(R.string.pair_instructions_title)).assertIsDisplayed()
+
+        // Camera is switched on and starts advertising in pairing mode.
+        update {
+            it.copy(
+                connectionState = ConnectionState.Scanning,
+                discoveredCameras = listOf(
+                    DiscoveredCamera(
+                        name = camera.name,
+                        address = camera.address,
+                        manufacturerData = null,
+                        isNew = true
+                    )
+                )
+            )
+        }
+        rule.onNodeWithText(text(R.string.pair_found_title)).assertIsDisplayed()
+        rule.onNodeWithText(camera.name).performClick()
+        rule.waitForIdle()
+        assert("select:${camera.name}" in calls)
+
+        // Pairing is in progress -> progress card.
+        update { it.copy(connectionState = ConnectionState.Bonding) }
+        rule.onNodeWithText(text(R.string.pair_progress_bonding)).assertIsDisplayed()
+
+        // Camera is paired and connected -> success card.
+        update {
+            it.copy(
+                connectionState = ConnectionState.Ready,
+                savedCameras = listOf(camera),
+                activeCameraName = camera.name,
+                defaultCameraName = camera.name
+            )
+        }
+        rule.onNodeWithText(text(R.string.pair_success_title)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.pair_success_body, camera.name)).assertIsDisplayed()
+
+        rule.onNodeWithText(text(R.string.pair_success_done)).performClick()
+        rule.waitForIdle()
+        assert("pairCancelled" in calls)
+        rule.onNodeWithText(text(R.string.home_camera_connected)).assertIsDisplayed()
+    }
+
+    @Test
+    fun pairFlow_errorAllowsRetry() {
+        setApp(
+            MainViewModel.UiState(
+                serviceBound = true,
+                discoveredCameras = listOf(
+                    DiscoveredCamera(camera.name, camera.address, null, isNew = true)
+                )
+            )
+        )
+        rule.onNodeWithText(text(R.string.home_pair_camera)).performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithText(camera.name).performClick()
+        rule.waitForIdle()
+        assert("select:${camera.name}" in calls)
+
+        update { it.copy(connectionState = ConnectionState.Error("Pairing timed out")) }
+        rule.onNodeWithText(text(R.string.pair_error_title)).assertIsDisplayed()
+        rule.onNodeWithText("Pairing timed out").assertIsDisplayed()
+
+        rule.onNodeWithText(text(R.string.pair_search_again)).performClick()
+        rule.waitForIdle()
+        assert("pairAgain" in calls)
+        // Back to search; no cameras found after scanning finished.
+        rule.onNodeWithText(text(R.string.pair_not_found)).assertIsDisplayed()
+    }
+
+    @Test
+    fun pairFlow_alreadySavedCameraIsLabelled() {
+        setApp(
+            MainViewModel.UiState(
+                serviceBound = true,
+                savedCameras = listOf(camera),
+                discoveredCameras = listOf(
+                    DiscoveredCamera(camera.name, camera.address, null, isNew = false)
+                )
+            )
+        )
+        // Home -> settings -> add camera to enter Pair screen from settings.
+        rule.onNodeWithContentDescription(text(R.string.home_settings)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.cameras_add)).performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithText(text(R.string.pair_already_paired_hint)).assertIsDisplayed()
+        rule.onNodeWithText(camera.name).assertIsDisplayed()
+
+        // Closing pair returns to settings, not home.
+        rule.onNodeWithContentDescription(text(R.string.action_close)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.settings_title)).assertIsDisplayed()
+    }
+
+    // -------------------------------------------------------------------------
+    // Settings
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun settings_togglesCamerasAndForgetDialog() {
+        setApp(
+            MainViewModel.UiState(
+                serviceBound = true,
+                savedCameras = listOf(camera),
+                defaultCameraName = camera.name,
+                autoConnect = true,
+                syncClock = true
+            )
+        )
+
+        rule.onNodeWithContentDescription(text(R.string.home_settings)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.settings_title)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.cameras_serial, "MOCK0001")).assertIsDisplayed()
+        // "自动连接" appears both as the camera card badge and as the settings switch title.
+        rule.onAllNodesWithText(text(R.string.cameras_default_badge))[0].assertIsDisplayed()
+
+        // Toggle switches: 0 = auto-connect, 1 = sync clock.
+        rule.onAllNodes(isToggleable())[0].performClick()
+        rule.onAllNodes(isToggleable())[1].performClick()
+        rule.waitForIdle()
+        assert("autoConnect:false" in calls)
+        assert("syncClock:false" in calls)
+
+        // Make / stop automatic and connect now.
+        rule.onNodeWithText(text(R.string.cameras_remove_default)).performClick()
+        rule.onNodeWithText(text(R.string.cameras_connect_now)).performClick()
+        rule.waitForIdle()
+        assert("setDefault:${camera.name}" in calls)
+        assert("connect:${camera.name}" in calls)
+
+        // Overflow menu -> Forget -> confirm dialog.
+        rule.onNodeWithContentDescription(text(R.string.cd_more)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.cameras_forget)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.cameras_forget_title, camera.name)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.cameras_forget_confirm)).performClick()
+        rule.waitForIdle()
+        assert("delete:${camera.name}" in calls)
+    }
+
+    @Test
+    fun settings_advancedFieldsAndBackNavigation() {
+        setApp(
+            MainViewModel.UiState(
+                serviceBound = true,
+                savedCameras = listOf(camera),
+                defaultCameraName = camera.name
+            )
+        )
+
+        rule.onNodeWithContentDescription(text(R.string.home_settings)).performClick()
+        rule.waitForIdle()
+
+        // Third toggle expands the Advanced card.
+        rule.onAllNodes(isToggleable())[2].performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.settings_controller_name_title)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.settings_fixed_id_title)).assertIsDisplayed()
+
+        rule.onAllNodes(hasSetTextAction())[0].performTextInput("MyPhone")
+        rule.waitForIdle()
+        assert(lastSpoofName == "MyPhone")
+
+        rule.onAllNodes(hasSetTextAction())[1].performTextInput("445D4B24")
+        rule.waitForIdle()
+        assert(lastFixedId == "445D4B24")
+
+        // Fixed ID button appears only when a fixed ID is configured.
+        update { it.copy(fixedDeviceId = "445D4B24") }
+        rule.onNodeWithText(text(R.string.cameras_fixed_id)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.cameras_fixed_id)).performClick()
+        rule.waitForIdle()
+        assert("connectFixedId" in calls)
+
+        // Back arrow returns home.
+        rule.onNodeWithContentDescription(text(R.string.cd_back)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.home_title)).assertIsDisplayed()
+    }
+
+    @Test
+    fun settings_systemBackFromAddCameraReturnsToSettings() {
+        setApp(
+            MainViewModel.UiState(
+                serviceBound = true,
+                savedCameras = listOf(camera),
+                defaultCameraName = camera.name
+            )
+        )
+
+        rule.onNodeWithContentDescription(text(R.string.home_settings)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.cameras_add)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.pair_title)).assertIsDisplayed()
+
+        pressBack()
+        rule.onNodeWithText(text(R.string.settings_title)).assertIsDisplayed()
+
+        pressBack()
+        rule.onNodeWithText(text(R.string.home_title)).assertIsDisplayed()
+    }
+
+    @Test
+    fun home_showsDetailsWhenNotConnected() {
+        setApp(
+            MainViewModel.UiState(
+                serviceBound = true,
+                savedCameras = listOf(camera),
+                defaultCameraName = camera.name,
+                connectionState = ConnectionState.Idle
+            )
+        )
+
+        rule.onAllNodesWithText(text(R.string.home_camera_details))[0].performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.details_title)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.details_model)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.details_unknown)).assertIsDisplayed()
+        rule.onNodeWithText("0x0A0B0C0D").assertIsDisplayed()
+    }
+}
