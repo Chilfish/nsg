@@ -330,7 +330,7 @@ conflicts with its diverged architecture.
 
 - **`GattOperationQueue`** (pure Kotlin, `ble/GattOperationQueue.kt`): FIFO with a single
   in-flight slot, bounded retry backoff on stack refusal, `clear()`; covered by
-  `GattOperationQueueTest` (3 tests). `CameraBleManager` now drives its write queue through it
+  `GattOperationQueueTest` (4 tests). `CameraBleManager` now drives its write queue through it
   instead of the inline `ArrayDeque`/`inFlight` pair.
 - **Operation watchdog**: a dispatched write that never gets its callback is released after
   8 s instead of wedging the queue; the owning characteristic gets `WriteDone(..., GATT_FAILURE)`
@@ -360,8 +360,31 @@ conflicts with its diverged architecture.
 
 ### 9.3 Verification
 
-- `./gradlew :app:testDebugUnitTest --no-daemon`: 103/103 tests pass, including the 3 new
+- `./gradlew :app:testDebugUnitTest --no-daemon`: 104/104 tests pass, including the 4 new
   `GattOperationQueueTest` cases.
 - No on-device change in behavior is expected except that a stalled GATT write now recovers
   after 8 s and post-handshake peer disconnects (status 19) are routed as disconnects.
+
+### 9.4 Follow-up fixes after the upstream automated review
+
+Upstream PR #34 received an automated (advisory) review. The port initially carried the same
+issues; they are fixed on this branch:
+
+- **Late callback after the operation watchdog (upstream M1)**: `GattOperationQueue` now
+  completes only the expected in-flight operation (`onCallbackCompleted(expected)` returns null
+  otherwise), `onCharacteristicWrite`/`onDescriptorWrite` match the callback against the
+  in-flight op before cancelling its watchdog, and the watchdog records the abandoned
+  characteristic UUID so its late callback is discarded instead of completing the next op.
+- **Dropped ops reported (upstream m1)**: `onDispatchRefused()`'s exhausted outcome carries the
+  dropped tail and `clear()` returns every cleared op; every dropped operation now emits its
+  own `WriteDone(..., GATT_FAILURE)` (exhausted refusal, disconnected drain, link error and
+  delegate timeout paths).
+- **`maxAttempts` semantics (upstream m2)**: the constant now means total dispatches
+  (initial + retries); with 3, a refusal sequence is 2 retries and the third refusal is
+  exhausted. Logs report the dispatch number accordingly.
+- **Unused characteristic fields (upstream m5)**: `pairCharacteristic` /
+  `not1Characteristic` removed.
+- **MTU callback loss gap (upstream m6)**: a 3 s MTU watchdog falls through to service
+  discovery with the default MTU if `onMtuChanged` never arrives (previously only a `false`
+  return from `requestMtu` did).
 
