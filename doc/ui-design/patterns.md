@@ -174,7 +174,7 @@ controls. Back (header or system/predictive) returns to the root before leaving 
 | --- | --- | --- |
 | Cameras | `cameras_title` | `SavedCameraCard` list (or `cameras_empty`) inside the card, then `InCardActionRow`s: Add camera; Connect with saved controller ID (only with a fixed ID); Remove pairing data (destructive, only when pairing data exists). Dialogs are unchanged |
 | Connection & sync | `settings_section_camera` | `SettingSwitchRow` Auto connect, Set camera clock |
-| Location | `settings_section_location` | `SettingSwitchRow` Use GPS, `LocationRefreshSetting`, `LocationAccuracySetting` |
+| Location | `settings_section_location` | `SettingSwitchRow` Use GPS (with `settings_gps_body`: runs while open or a camera is connected, pauses in the background without one), `LocationRefreshSetting`, `LocationAccuracySetting` |
 | Map | `settings_section_map` | `SettingSwitchRow` Show map preview (`Place`), `MapSourceSetting` segmented picker (OpenFreeMap / AMap / Google) with the selected source's description |
 | Background & permissions | `settings_page_background_permissions` | `SettingStatusRow` Let the app run in the background (`CheckCircle`), Location access (`LocationOn`), Notifications (`Notifications`); status rows open the system settings or background exemption flow |
 | Advanced | `settings_page_advanced` | `settings_advanced_body` note; `SettingsSection` "Controller identity" with two `OutlinedTextField`s (controller name, controller ID); Event log card with a 56dp disclosure row (`AutoMirrored.Filled.List`, 36dp badge, chevron) expanding the last 30 events inline |
