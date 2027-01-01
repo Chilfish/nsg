@@ -125,6 +125,7 @@
     <string name="location_rejection_invalid">正在等待有效的 GPS 坐标。</string>
     <string name="location_rejection_stale">正在等待新的 GPS 定位。</string>
     <string name="location_rejection_accuracy">正在等待精度在 %1$d 米以内的定位。</string>
+    <string name="location_rejection_altitude">正在等待相机编码范围内的有效海拔。</string>
     <string name="location_status_failed">定位失败：%1$s</string>
 
     <!-- Lightweight key-moment hints (shown on Home) -->
@@ -366,6 +367,7 @@
     <string name="gps_send_refused_no_fix">未发送位置：正在等待 GPS 定位</string>
     <string name="gps_send_refused_stale">未发送位置：GPS 定位已过期，正在等待新的定位</string>
     <string name="gps_send_refused_accuracy">未发送位置：GPS 精度不足（需要误差在 %1$d 米以内）</string>
+    <string name="gps_send_refused_altitude">未发送位置：该 GPS 定位没有有效海拔</string>
     <string name="gps_not_sent">GPS 未发送：%1$s</string>
     <string name="gps_send_rejected">相机拒绝了本次更新</string>
     <string name="gps_send_timeout">相机未及时响应</string>

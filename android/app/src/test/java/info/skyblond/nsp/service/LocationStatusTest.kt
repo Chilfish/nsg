@@ -44,8 +44,20 @@ class LocationStatusTest {
         machine.onFixEvaluated(LocationQuality.Rejection.Stale)
         assertEquals(LocationStatus.Rejected(LocationQuality.Rejection.Stale), machine.status)
 
-        machine.onFixEvaluated(LocationQuality.Rejection.AccuracyTooLow)
-        assertEquals(LocationStatus.Rejected(LocationQuality.Rejection.AccuracyTooLow), machine.status)
+        machine.onFixEvaluated(LocationQuality.Rejection.AccuracyTooLow(20))
+        assertEquals(
+            LocationStatus.Rejected(LocationQuality.Rejection.AccuracyTooLow(20)),
+            machine.status
+        )
+
+        machine.onFixEvaluated(LocationQuality.Rejection.AccuracyTooLow(50))
+        assertEquals(
+            LocationStatus.Rejected(LocationQuality.Rejection.AccuracyTooLow(50)),
+            machine.status
+        )
+
+        machine.onFixEvaluated(LocationQuality.Rejection.Altitude)
+        assertEquals(LocationStatus.Rejected(LocationQuality.Rejection.Altitude), machine.status)
 
         machine.onFixEvaluated(null)
         assertEquals(LocationStatus.Ready, machine.status)

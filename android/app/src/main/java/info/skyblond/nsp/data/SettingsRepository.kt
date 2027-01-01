@@ -185,6 +185,14 @@ class SettingsRepository(context: Context) {
         prefs.edit().putString(KEY_LOCATION_REFRESH, mode.storageValue).apply()
     }
 
+    /** Maximum horizontal accuracy accepted for a location fix sent to the camera. */
+    fun locationAccuracy(): LocationAccuracy =
+        LocationAccuracy.fromMeters(prefs.getInt(KEY_LOCATION_ACCURACY, LocationAccuracy.DEFAULT.meters))
+
+    fun setLocationAccuracy(accuracy: LocationAccuracy) {
+        prefs.edit().putInt(KEY_LOCATION_ACCURACY, accuracy.meters).apply()
+    }
+
     /** Last manual update check result, stored opaquely by UpdateCenter. */
     fun lastUpdateCheck(): String? = prefs.getString(KEY_UPDATE_LAST_CHECK, null)
 
@@ -211,6 +219,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_AUTO_CONNECT = "auto_connect"
         private const val KEY_SYNC_CLOCK = "sync_clock"
         private const val KEY_LOCATION_REFRESH = "location_refresh_mode"
+        private const val KEY_LOCATION_ACCURACY = "location_accuracy_meters"
         private const val KEY_SPOOF_NAME = "spoof_controller_name"
         private const val KEY_FIXED_DEVICE_ID = "fixed_device_id"
         private const val KEY_SPOOF_ADAPTER = "spoof_controller_adapter"

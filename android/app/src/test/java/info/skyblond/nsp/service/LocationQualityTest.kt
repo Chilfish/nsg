@@ -1,5 +1,6 @@
 package info.skyblond.nsp.service
 
+import info.skyblond.nsp.data.LocationAccuracy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -11,14 +12,16 @@ class LocationQualityTest {
     private fun fix(
         latitude: Double = 31.2304,
         longitude: Double = 121.4737,
-        altitude: Double = 12.0,
-        accuracyMeters: Float = 8f,
+        altitudeMeters: Double? = 12.0,
+        horizontalAccuracyMeters: Float = 8f,
+        verticalAccuracyMeters: Float? = 4f,
         timestampMs: Long = now
     ) = LocationQuality.Fix(
         latitude = latitude,
         longitude = longitude,
-        altitude = altitude,
-        accuracyMeters = accuracyMeters,
+        altitudeMeters = altitudeMeters,
+        horizontalAccuracyMeters = horizontalAccuracyMeters,
+        verticalAccuracyMeters = verticalAccuracyMeters,
         timestampMs = timestampMs
     )
 
@@ -38,7 +41,9 @@ class LocationQualityTest {
             fix(latitude = Double.NaN),
             fix(longitude = Double.POSITIVE_INFINITY),
             fix(latitude = 90.1),
-            fix(longitude = -180.1)
+            fix(latitude = -90.1),
+            fix(longitude = -180.1),
+            fix(longitude = 180.1)
         )
         invalids.forEach { candidate ->
             assertEquals(
@@ -49,35 +54,54 @@ class LocationQualityTest {
     }
 
     @Test
-    fun staleFixIsRejected() {
-        assertEquals(
-            LocationQuality.Rejection.Stale,
-            LocationQuality.rejection(fix(timestampMs = now - LocationQuality.MAX_FIX_AGE_MS - 1), now)
+    fun coordinateBoundariesAreAccepted() {
+        listOf(
+            fix(latitude = 90.0, longitude = 180.0),
+            fix(latitude = -90.0, longitude = -180.0)
+        ).forEach { candidate ->
+            assertNull(LocationQuality.rejection(candidate, now))
+        }
+    }
+
+    @Test
+    fun fixAgeAcceptsFiveSecondsAheadThroughThirtySecondsOld() {
+        assertNull(
+            LocationQuality.rejection(
+                fix(timestampMs = now + LocationQuality.MAX_FUTURE_SKEW_MS),
+                now
+            )
         )
         assertNull(
-            LocationQuality.rejection(fix(timestampMs = now - LocationQuality.MAX_FIX_AGE_MS), now)
+            LocationQuality.rejection(
+                fix(timestampMs = now - LocationQuality.MAX_FIX_AGE_MS),
+                now
+            )
+        )
+        assertEquals(
+            LocationQuality.Rejection.Stale,
+            LocationQuality.rejection(
+                fix(timestampMs = now + LocationQuality.MAX_FUTURE_SKEW_MS + 1),
+                now
+            )
+        )
+        assertEquals(
+            LocationQuality.Rejection.Stale,
+            LocationQuality.rejection(
+                fix(timestampMs = now - LocationQuality.MAX_FIX_AGE_MS - 1),
+                now
+            )
         )
     }
 
     @Test
-    fun slightFutureClockSkewIsAllowedButLargeFutureJumpIsStale() {
+    fun horizontalAccuracyRespectsDefaultThreshold() {
+        assertNull(LocationQuality.rejection(fix(horizontalAccuracyMeters = 0f), now))
         assertNull(
-            LocationQuality.rejection(fix(timestampMs = now + LocationQuality.MAX_FUTURE_SKEW_MS), now)
+            LocationQuality.rejection(fix(horizontalAccuracyMeters = 20f), now)
         )
         assertEquals(
-            LocationQuality.Rejection.Stale,
-            LocationQuality.rejection(fix(timestampMs = now + LocationQuality.MAX_FUTURE_SKEW_MS + 1), now)
-        )
-    }
-
-    @Test
-    fun lowAccuracyIsRejected() {
-        assertNull(
-            LocationQuality.rejection(fix(accuracyMeters = LocationQuality.MAX_ACCURACY_METERS), now)
-        )
-        assertEquals(
-            LocationQuality.Rejection.AccuracyTooLow,
-            LocationQuality.rejection(fix(accuracyMeters = LocationQuality.MAX_ACCURACY_METERS + 0.1f), now)
+            LocationQuality.Rejection.AccuracyTooLow(20),
+            LocationQuality.rejection(fix(horizontalAccuracyMeters = 20.1f), now)
         )
     }
 
@@ -86,9 +110,87 @@ class LocationQualityTest {
         val invalids = listOf(Float.NaN, Float.POSITIVE_INFINITY, -1f)
         invalids.forEach { accuracy ->
             assertEquals(
-                LocationQuality.Rejection.AccuracyTooLow,
-                LocationQuality.rejection(fix(accuracyMeters = accuracy), now)
+                LocationQuality.Rejection.AccuracyTooLow(20),
+                LocationQuality.rejection(fix(horizontalAccuracyMeters = accuracy), now)
             )
         }
+    }
+
+    @Test
+    fun configuredThresholdAcceptsAtMostConfiguredMeters() {
+        LocationAccuracy.entries.forEach { option ->
+            assertNull(
+                LocationQuality.rejection(
+                    fix(horizontalAccuracyMeters = option.meters.toFloat()),
+                    now,
+                    option.meters
+                )
+            )
+            assertEquals(
+                LocationQuality.Rejection.AccuracyTooLow(option.meters),
+                LocationQuality.rejection(
+                    fix(horizontalAccuracyMeters = option.meters + 0.1f),
+                    now,
+                    option.meters
+                )
+            )
+        }
+    }
+
+    @Test
+    fun altitudeRequiresValidVerticalAccuracyAndEncodableRange() {
+        listOf(
+            fix(verticalAccuracyMeters = -1f),
+            fix(verticalAccuracyMeters = Float.NaN),
+            fix(verticalAccuracyMeters = Float.POSITIVE_INFINITY),
+            fix(verticalAccuracyMeters = null),
+            fix(altitudeMeters = 65536.0),
+            fix(altitudeMeters = -65536.0),
+            fix(altitudeMeters = Double.NaN),
+            fix(altitudeMeters = Double.NEGATIVE_INFINITY),
+            fix(altitudeMeters = null)
+        ).forEach { candidate ->
+            assertEquals(
+                LocationQuality.Rejection.Altitude,
+                LocationQuality.rejection(candidate, now)
+            )
+        }
+        assertNull(LocationQuality.rejection(fix(altitudeMeters = -65535.0), now))
+        assertNull(LocationQuality.rejection(fix(altitudeMeters = 65535.0), now))
+    }
+
+    @Test
+    fun selectionPicksMostAccurateUsableFix() {
+        val staleAndPrecise = fix(
+            horizontalAccuracyMeters = 1f,
+            timestampMs = now - LocationQuality.MAX_FIX_AGE_MS - 1
+        )
+        val usablePrecise = fix(horizontalAccuracyMeters = 5f)
+        val usableCoarse = fix(horizontalAccuracyMeters = 15f)
+        val tooCoarse = fix(horizontalAccuracyMeters = 25f)
+
+        assertEquals(
+            usablePrecise,
+            LocationQuality.selectBestUsable(
+                listOf(usableCoarse, staleAndPrecise, tooCoarse, usablePrecise),
+                now,
+                20
+            ) { it }
+        )
+        assertEquals(
+            usableCoarse,
+            LocationQuality.selectBestUsable(
+                listOf(usableCoarse, tooCoarse, staleAndPrecise),
+                now,
+                20
+            ) { it }
+        )
+        assertNull(
+            LocationQuality.selectBestUsable(
+                listOf(tooCoarse, staleAndPrecise),
+                now,
+                20
+            ) { it }
+        )
     }
 }

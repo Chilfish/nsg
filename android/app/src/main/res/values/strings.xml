@@ -125,6 +125,7 @@
     <string name="location_rejection_invalid">Waiting for valid GPS coordinates.</string>
     <string name="location_rejection_stale">Waiting for a fresh GPS fix.</string>
     <string name="location_rejection_accuracy">Waiting for horizontal accuracy within %1$d m.</string>
+    <string name="location_rejection_altitude">Waiting for a valid altitude within the camera\'s encoding range.</string>
     <string name="location_status_failed">Location failed: %1$s</string>
 
     <!-- Lightweight key-moment hints (shown on Home) -->
@@ -367,6 +368,7 @@
     <string name="gps_send_refused_no_fix">Location not sent: waiting for a GPS fix</string>
     <string name="gps_send_refused_stale">Location not sent: the GPS fix is stale; waiting for a fresh one</string>
     <string name="gps_send_refused_accuracy">Location not sent: GPS accuracy is too low (needs within %1$d m)</string>
+    <string name="gps_send_refused_altitude">Location not sent: the GPS fix has no valid altitude</string>
     <string name="gps_not_sent">GPS was not sent: %1$s</string>
     <string name="gps_send_rejected">the camera rejected the update</string>
     <string name="gps_send_timeout">the camera did not respond in time</string>
