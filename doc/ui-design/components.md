@@ -117,7 +117,7 @@ markers.
 
 | Overlay | Component | Use |
 | --- | --- | --- |
-| Camera details | `ModalBottomSheet` + `rememberBottomSheetState(SheetValue.Hidden, setOf(Hidden, Expanded))` | Read-only facts plus reset pairing |
+| Camera details | `ModalBottomSheet` + `rememberBottomSheetState(SheetValue.Hidden, setOf(Hidden, Expanded))` | Facts, Send now, and reset pairing |
 | Camera actions | `DropdownMenu` on `MoreVert` | Camera details, Recover controller ID from SnapBridge, Forget |
 | Confirm destructive | `AlertDialog` | Remove pairing data (checkbox list), Reset pairing, Forget camera |
 
