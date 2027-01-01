@@ -2368,7 +2368,8 @@ class NikonPairingSession(
                 nonce = currentStage1?.nonce ?: return,
                 controllerName = controllerName,
                 classicAddress = classicBondedAddress ?: classic?.address,
-                serial = lastSerial
+                serial = lastSerial ?: savedCamera?.serial,
+                alias = savedCamera?.alias
             )
             savedCamera = camera
             settings.saveCamera(camera)
@@ -2414,7 +2415,9 @@ class NikonPairingSession(
             device = stage1.device,
             nonce = stage1.nonce,
             controllerName = controllerName,
-            classicAddress = classicBondedAddress ?: classicDevice?.address
+            classicAddress = classicBondedAddress ?: classicDevice?.address,
+            serial = savedCamera?.serial,
+            alias = savedCamera?.alias
         )
         savedCamera = newCamera
         settings.saveCamera(newCamera)
