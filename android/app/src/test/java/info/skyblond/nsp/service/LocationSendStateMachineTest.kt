@@ -161,4 +161,62 @@ class LocationSendStateMachineTest {
         assertEquals(fix, machine.lastSentLocation)
         assertEquals(1_000L, machine.lastSentTime)
     }
+
+    @Test
+    fun sentCountIncrementsOnlyOnAcknowledgement() {
+        val machine = LocationSendStateMachine(now = { 1_000L })
+        assertEquals(0, machine.sentCount)
+
+        val first = machine.beginSend(fix)!!
+        assertEquals(0, machine.sentCount)
+        assertTrue(machine.onAcknowledged(first))
+        assertEquals(1, machine.sentCount)
+
+        val rejected = machine.beginSend(fix)!!
+        assertTrue(machine.onRejected(rejected, "rejected"))
+        assertEquals(1, machine.sentCount)
+
+        machine.resetForConnection()
+        val failed = machine.beginSend(fix)!!
+        assertTrue(machine.onWriteFailed(failed, "write failed"))
+        assertEquals(1, machine.sentCount)
+
+        machine.resetForConnection()
+        val timedOut = machine.beginSend(fix)!!
+        assertTrue(machine.onTimedOut(timedOut, "timed out"))
+        assertEquals(1, machine.sentCount)
+    }
+
+    @Test
+    fun staleAcknowledgementDoesNotIncrementSentCount() {
+        val machine = LocationSendStateMachine(now = { 1_000L })
+        val first = machine.beginSend(fix)!!
+        assertTrue(machine.onTimedOut(first, "timed out"))
+
+        assertFalse(machine.onAcknowledged(first))
+        assertEquals(0, machine.sentCount)
+
+        machine.resetForConnection()
+        val second = machine.beginSend(fix)!!
+        assertFalse(machine.onAcknowledged(second + 1))
+        assertEquals(0, machine.sentCount)
+    }
+
+    @Test
+    fun sentCountPersistsAcrossConnections() {
+        val machine = LocationSendStateMachine(now = { 1_000L })
+        assertTrue(machine.onAcknowledged(machine.beginSend(fix)!!))
+        assertTrue(machine.onAcknowledged(machine.beginSend(otherFix)!!))
+
+        machine.onConnectionEnded()
+        machine.resetForConnection()
+        assertEquals(2, machine.sentCount)
+    }
+
+    @Test
+    fun acknowledgementWithoutLocationStillIncrementsSentCount() {
+        val machine = LocationSendStateMachine(now = { 1_000L })
+        assertTrue(machine.onAcknowledged(machine.beginSend(null)!!))
+        assertEquals(1, machine.sentCount)
+    }
 }

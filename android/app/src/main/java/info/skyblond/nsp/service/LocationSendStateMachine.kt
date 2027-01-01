@@ -29,6 +29,10 @@ class LocationSendStateMachine(
     var lastSentTime: Long? = null
         private set
 
+    /** Number of GEO payloads the camera has acknowledged in this machine's lifetime. */
+    var sentCount: Int = 0
+        private set
+
     /** True after a failure until the next camera session, so writes do not pile up on a dead link. */
     var isPaused: Boolean = false
         private set
@@ -55,6 +59,7 @@ class LocationSendStateMachine(
     fun onAcknowledged(token: Long): Boolean {
         val write = pending?.takeIf { it.token == token } ?: return false
         pending = null
+        sentCount++
         write.location?.let {
             lastSentLocation = it
             lastSentTime = now()
