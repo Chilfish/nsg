@@ -115,7 +115,15 @@ The debug build uses the `info.skyblond.nsp.dev` application ID so it can be ins
 to a release build. Do not run both builds at the same time on the same phone: both
 foreground services scan and reconnect for the same camera.
 
-The release workflow builds, signs, verifies, and uploads a signed `nsg.apk` when a `v*` tag is pushed. The workflow needs these repository secrets:
+The release workflow builds, signs, verifies, and uploads a signed `nsg.apk` plus an
+`update-manifest.json` asset when a `v*` tag is pushed, and creates a **draft** GitHub Release;
+the maintainer writes the release notes and publishes it with the `gh` CLI. The full process is
+in [`doc/release.md`](../doc/release.md).
+
+The in-app **About → Updates → Check** action is manual: it reads
+`releases/latest/download/update-manifest.json`, shows the release notes when a newer version
+exists, downloads the APK (checked against `sha256`) and hands it to the system installer.
+The workflow needs these repository secrets:
 
 | Secret | Meaning |
 | --- | --- |

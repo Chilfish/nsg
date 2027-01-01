@@ -13,6 +13,7 @@ Decide the screen's question first; pick content by that question, not by the da
 | Pair | How do I get a camera paired? | Choose a camera / Search again / Done |
 | Settings | Which behavior do I change? | Camera management, switches, permission entries |
 | Camera details (sheet) | What are all the facts about this camera? | Reset pairing |
+| About | Which version is this, where is the source, and is there a newer release? | Check / Download / Install update |
 
 Every block on a screen must map to a row in this table. A block that does not belongs in Camera
 details, or is deleted.

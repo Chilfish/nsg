@@ -113,7 +113,12 @@ cd android
 
 debug 构建使用 `info.skyblond.nsp.dev` 作为 application ID，可以和 release 同时安装。但不要在同一台手机上同时运行两个包：两个前台服务会同时扫描并抢连同一台相机。
 
-推送 `v*` tag 时，release 工作流会构建、签名、校验并上传签名好的 `nsg.apk`。工作流需要这些仓库 secrets：
+推送 `v*` tag 时，release 工作流会构建、签名、校验并上传签名好的 `nsg.apk` 和更新清单
+`update-manifest.json`，创建 **草稿** Release；更新说明和正式发布由维护者用 `gh` CLI 完成。完整流程见
+[`doc/release.md`](../doc/release.md)。
+
+应用内的「关于 → 更新 → 检查更新」是手动触发的：读取 `releases/latest/download/update-manifest.json`，
+有新版时展示更新说明并下载 APK（校验 `sha256`），再交给系统安装器安装。工作流需要这些仓库 secrets：
 
 | Secret | 含义 |
 | --- | --- |
