@@ -16,14 +16,14 @@ The Android implementation is complete and ready to use. It is based on the reve
 
 It can pair with new cameras and connect to saved ones over Bluetooth, inject real GPS (plus network location) into the camera with a configurable update cadence, sync the phone clock, run as a low-power foreground service in the background, recover the SnapBridge device ID so you can switch between this app and SnapBridge without deleting any pairing records, and wake a powered-on sleeping camera over Bluetooth for a short window after user activity. The UI is built with Material 3 Expressive Compose and covered by Compose previews and instrumented UI flow tests.
 
-Full documentation is in [android/README.md](android/README.md) (中文版见 [android/README.zh-CN.md](android/README.zh-CN.md)). Investigation notes: [Android 17 pairing notes](doc/android17-pairing-notes.md), [camera standby wake notes](doc/android-standby-wake.md), the [Nikon Z protocol reference](doc/nikon-z-gps.md), and the [UI design guidelines](doc/ui-design/README.md). Release and manual in-app update flow: [doc/release.md](doc/release.md).
+Full documentation is in [android/README.md](android/README.md) (中文版见 [android/README.zh-CN.md](android/README.zh-CN.md)). Investigation notes: [Android 17 pairing notes](doc/android17-pairing-notes.md), [camera standby wake notes](doc/android-standby-wake.md), the [Nikon Z protocol reference](doc/nikon-z-gps.md), and the [UI design guidelines](doc/ui-design/README.md). Release and manual in-app update flow: [doc/release.md](doc/release.md). Version history: [CHANGELOG.md](CHANGELOG.md).
 
 - 中文版：[**使用教程**](android/README.zh-CN.md#%E4%BD%BF%E7%94%A8%E6%95%99%E7%A8%8B)
 - English: [**Usage Tutorial**](android/README.md#usage)
 
 This Android section is maintained by [HowenXu](https://github.com/HowenXu).
 
-> **中文版**：安卓端实现已完整可用。它基于 [gkoh/furble](https://github.com/gkoh/furble) 的逆向成果，已在尼康 Z7 II 和 Z30 上验证可用（理论上支持所有带 SnapBridge 智能设备模式的 Z 相机）。它可以配对全新相机并连接已保存的相机，通过蓝牙注入真实 GPS（含网络定位）并支持配置更新频率，同步手机时钟，以后台低功耗前台服务方式持续运行，自动恢复 SnapBridge 设备标识（无需删除配对记录），并在用户近期活动后短时间通过蓝牙唤醒开机休眠中的相机。界面使用 Material 3 Expressive Compose，配有 Compose 预览和端到端 UI 流程测试。完整文档见 [android/README.md](android/README.md)（中文版见 [android/README.zh-CN.md](android/README.zh-CN.md)）。调研笔记见 [Android 17 配对笔记](doc/android17-pairing-notes.md)、[相机休眠唤醒笔记](doc/android-standby-wake.md) 和 [尼康 Z 协议参考](doc/nikon-z-gps.md)，界面规范见 [界面设计规范](doc/ui-design/README.md)，发布与手动更新流程见 [发布流程](doc/release.md)。
+> **中文版**：安卓端实现已完整可用。它基于 [gkoh/furble](https://github.com/gkoh/furble) 的逆向成果，已在尼康 Z7 II 和 Z30 上验证可用（理论上支持所有带 SnapBridge 智能设备模式的 Z 相机）。它可以配对全新相机并连接已保存的相机，通过蓝牙注入真实 GPS（含网络定位）并支持配置更新频率，同步手机时钟，以后台低功耗前台服务方式持续运行，自动恢复 SnapBridge 设备标识（无需删除配对记录），并在用户近期活动后短时间通过蓝牙唤醒开机休眠中的相机。界面使用 Material 3 Expressive Compose，配有 Compose 预览和端到端 UI 流程测试。完整文档见 [android/README.md](android/README.md)（中文版见 [android/README.zh-CN.md](android/README.zh-CN.md)）。调研笔记见 [Android 17 配对笔记](doc/android17-pairing-notes.md)、[相机休眠唤醒笔记](doc/android-standby-wake.md) 和 [尼康 Z 协议参考](doc/nikon-z-gps.md)，界面规范见 [界面设计规范](doc/ui-design/README.md)，发布与手动更新流程见 [发布流程](doc/release.md)，版本记录见 [CHANGELOG.md](CHANGELOG.md)。
 > - 中文版：[**使用教程**](android/README.zh-CN.md#%E4%BD%BF%E7%94%A8%E6%95%99%E7%A8%8B)
 > - English: [**Usage Tutorial**](android/README.md#usage)
 > - 本 Android 部分由 [HowenXu](https://github.com/HowenXu) 维护。

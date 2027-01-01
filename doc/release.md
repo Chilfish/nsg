@@ -9,15 +9,17 @@ server. iOS is distributed as source (see `ios/README.md`).
 `android/app/build.gradle.kts` is the single source for the version:
 
 ```kotlin
-versionCode = 6
-versionName = "1.0.3"
+versionCode = 4
+versionName = "1.1.0"
 ```
 
-- Bump **both** in one commit (`chore(android): bump version to 1.0.3`), push to the default branch.
+- Bump **both** in one commit (`chore(android): bump version to 1.1.0`), push to the default branch.
+- Add the user-visible changes to [`CHANGELOG.md`](../CHANGELOG.md) under the new version before
+  tagging. The GitHub release notes repeat that section in Chinese and English.
 - Tag the commit `v<versionName>` (with the `v`) and push the tag. The tag is a value, not a
   target for anything you haven't pushed:
   ```bash
-  git tag v1.0.3 && git push origin v1.0.3
+  git tag v1.1.0 && git push origin v1.1.0
   ```
 - The workflow refuses to build when the tag and `versionName` disagree or the tag isn't `vX.Y.Z`;
   fix the tag or version and retry, never delete a tag that already produced a release.
@@ -42,12 +44,13 @@ Wait for the run (`gh run watch <run-id> --exit-status`), then write the notes f
 the copy rules in §4 and publish the draft:
 
 ```bash
-gh release edit v1.0.3 --notes-file temp/release/notes.md --draft=false --latest
+gh release edit v1.1.0 --notes-file temp/release/notes.md --draft=false --latest
 ```
 
 Notes file format: plain Markdown, two sections (Chinese first, English second), each a
-short bullet list of what the user can observe. Wrap the two sections with the literal lines
-`更新内容:` and `Updates:` — the app's manifest generator strips those wrapper lines:
+short bullet list of what the user can observe, mirroring the matching `CHANGELOG.md` entry.
+Wrap the two sections with the literal lines `更新内容:` and `Updates:` — the app's manifest
+generator strips those wrapper lines:
 
 ```markdown
 更新内容:
@@ -71,12 +74,12 @@ After publishing, refresh the manifest's `notes` so the in-app dialog shows the 
 (CI generated it with empty notes, which makes the app link to the release page instead):
 
 ```bash
-bun run scripts/release/manifest.ts --version 1.0.3 --code 6 --apk temp/release/nsg.apk \
+bun run scripts/release/manifest.ts --version 1.1.0 --code 4 --apk temp/release/nsg.apk \
     --notes-file temp/release/notes.md --out temp/release/update-manifest.json
-gh release upload v1.0.3 temp/release/update-manifest.json --clobber
+gh release upload v1.1.0 temp/release/update-manifest.json --clobber
 ```
 
-Download the APK first with `gh release download v1.0.3 -p nsg.apk -D temp/release`.
+Download the APK first with `gh release download v1.1.0 -p nsg.apk -D temp/release`.
 The `sha256` stays the same as long as the APK is unchanged.
 
 ## 4. What the app does with the manifest
