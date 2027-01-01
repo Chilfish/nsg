@@ -156,6 +156,13 @@ class SettingsRepository(context: Context) {
             .apply()
     }
 
+    /** Independent GPS switch; location acquisition runs while this is on, camera or not. */
+    fun gpsEnabled(): Boolean = prefs.getBoolean(KEY_GPS_ENABLED, true)
+
+    fun setGpsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_GPS_ENABLED, enabled).apply()
+    }
+
     /** Auto-connect to the saved camera as soon as it is switched on. */
     fun autoConnectEnabled(): Boolean = prefs.getBoolean(KEY_AUTO_CONNECT, true)
 
@@ -200,6 +207,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_CAMERAS = "paired_cameras"
         private const val KEY_LAST_USED = "last_used_camera"
         private const val KEY_DEFAULT_CONNECT = "default_connect_camera"
+        private const val KEY_GPS_ENABLED = "gps_enabled"
         private const val KEY_AUTO_CONNECT = "auto_connect"
         private const val KEY_SYNC_CLOCK = "sync_clock"
         private const val KEY_LOCATION_REFRESH = "location_refresh_mode"

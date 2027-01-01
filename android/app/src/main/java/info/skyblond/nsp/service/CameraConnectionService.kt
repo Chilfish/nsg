@@ -80,11 +80,15 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
     private var lastActivityAt = 0L
     private var wakeProbeRetries = 0
     private var pendingWake = false
+    private var startupReconnectHandled = false
     private var locationMilestoneSentForConnection = false
     private val lastMilestoneAt = mutableMapOf<ActivityKind, Long>()
 
     private val _state = MutableStateFlow<ConnectionState>(ConnectionState.Idle)
     val state: StateFlow<ConnectionState> = _state.asStateFlow()
+
+    private val _gpsEnabled = MutableStateFlow(true)
+    val gpsEnabled: StateFlow<Boolean> = _gpsEnabled.asStateFlow()
 
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 20)
     val events: MutableSharedFlow<String> = _events
@@ -119,6 +123,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
     override fun onCreate() {
         super.onCreate()
         settingsRepository = SettingsRepository(this)
+        _gpsEnabled.value = settingsRepository.gpsEnabled()
         pairingSession = NikonPairingSession(this, serviceScope, settingsRepository, this)
         pairingSession.registerReceivers()
         _defaultCameraName.value = settingsRepository.defaultConnectCameraName()
@@ -133,13 +138,25 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == NotificationHelper.ACTION_DISCONNECT) {
-            stopWatchingForCamera()
-            disconnect()
-            return START_NOT_STICKY
+        when (intent?.action) {
+            NotificationHelper.ACTION_DISCONNECT -> {
+                stopWatchingForCamera()
+                disconnect()
+                return if (GpsPolicy.shouldStopServiceOnDisconnect(settingsRepository.gpsEnabled())) {
+                    START_NOT_STICKY
+                } else {
+                    START_STICKY
+                }
+            }
+            NotificationHelper.ACTION_DISABLE_GPS -> {
+                val stopService = setGpsEnabledInternal(false)
+                return if (stopService) START_NOT_STICKY else START_STICKY
+            }
         }
         startForegroundCompat()
-        if (intent?.action != ACTION_KEEP_ALIVE) {
+        syncLocationTracking()
+        if (intent?.action != ACTION_KEEP_ALIVE && !startupReconnectHandled) {
+            startupReconnectHandled = true
             autoReconnectLastCamera()
         }
         return START_STICKY
@@ -215,7 +232,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         retryJob = null
         locationMilestoneSentForConnection = false
         resetGeoTransferForConnection()
-        startLocationUpdates(sendCached = false)
+        ensureLocationUpdates()
         val name = _activeCameraName.value ?: savedCameras.value.firstOrNull()?.name.orEmpty()
         if (wokeFromStandby) {
             // A manual Wake camera retry also clears the probe budget on success so the
@@ -242,14 +259,12 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
 
     override fun onSessionDisconnected() {
         stopKeepAlive()
-        stopLocationUpdates()
         reconnectJob?.cancel()
         endGeoTransferSession()
     }
 
     override fun onSessionLost() {
         stopKeepAlive()
-        stopLocationUpdates()
         retryJob?.cancel()
         endGeoTransferSession()
         pairingInProgress = false
@@ -287,7 +302,6 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
 
     override fun onStandbyWakeProbe(delayMs: Long) {
         stopKeepAlive()
-        stopLocationUpdates()
         pendingWake = true
         wakeProbeRetries++
         // A standby connection is a deliberate wake (manual "Wake camera", or a half-press
@@ -318,7 +332,6 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
 
     override fun onRetryScheduled(delayMs: Long) {
         stopKeepAlive()
-        stopLocationUpdates()
         updateServiceState(ConnectionState.Waiting)
         retryJob?.cancel()
         retryJob = serviceScope.launch {
@@ -407,6 +420,12 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
      */
     fun onAppForeground() {
         refreshLocationEnvironment()
+        if (GpsPolicy.shouldAcquireLocation(settingsRepository.gpsEnabled())) {
+            // The app is in the foreground again: re-assert the location foreground-service
+            // type and recover location tracking if a background restart could not start it.
+            startForegroundCompat()
+            ensureLocationUpdates()
+        }
         if (userStopped || pairingInProgress || !settingsRepository.autoConnectEnabled()) return
         if (settingsRepository.loadSavedCameras().isEmpty()) {
             startRecoveryIfNeeded()
@@ -431,7 +450,6 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         retryJob?.cancel()
         serviceScope.launch {
             keepAliveJob?.cancel()
-            stopLocationUpdates()
             pairingSession.resetPairing()
             _activeCameraName.value = null
             updateServiceState(ConnectionState.Idle)
@@ -456,7 +474,6 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
             retryJob?.cancel()
             availabilityScanner?.stop()
             keepAliveJob?.cancel()
-            stopLocationUpdates()
         }
         pairingSession.removePairings(selection, activeName)
         _defaultCameraName.value = settingsRepository.defaultConnectCameraName()
@@ -505,12 +522,50 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
             if (userInitiated) stopWatchingForCamera()
             pairingSession.disconnect()
             stopKeepAlive()
-            stopLocationUpdates()
             updateServiceState(ConnectionState.Idle)
             _activeCameraName.value = null
+            if (GpsPolicy.shouldStopServiceOnDisconnect(settingsRepository.gpsEnabled())) {
+                stopLocationUpdates()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            } else {
+                // GPS stays on: keep the foreground service alive and refresh its GPS-only
+                // notification instead of stopping the service with the camera session.
+                startForegroundCompat()
+                ensureLocationUpdates()
+            }
+        }
+    }
+
+    /** Apply the independent GPS switch. Returns true when the service stopped itself. */
+    fun setGpsEnabled(enabled: Boolean) {
+        setGpsEnabledInternal(enabled)
+    }
+
+    private fun setGpsEnabledInternal(enabled: Boolean): Boolean {
+        settingsRepository.setGpsEnabled(enabled)
+        _gpsEnabled.value = enabled
+        if (GpsPolicy.shouldAcquireLocation(enabled)) {
+            startForegroundCompat()
+            ensureLocationUpdates()
+            if (state.value.isConnected) startKeepAlive()
+            return false
+        }
+        stopLocationUpdates()
+        stopKeepAlive()
+        val cameraActive = state.value.isConnected || state.value.isInProgress
+        val stopService = GpsPolicy.shouldStopServiceAfterGpsDisabled(
+            gpsEnabled = enabled,
+            cameraActive = cameraActive,
+            userStopped = userStopped
+        )
+        if (stopService) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
+        } else {
+            startForegroundCompat()
         }
+        return stopService
     }
 
     /** Send the current location right now, refusing when no usable fix is available. */
@@ -518,6 +573,10 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         serviceScope.launch {
             if (!state.value.isConnected) {
                 logEvent(getString(R.string.log_not_ready_cannot_send_gps))
+                return@launch
+            }
+            if (!GpsPolicy.shouldAcquireLocation(settingsRepository.gpsEnabled())) {
+                logEvent(getString(R.string.log_gps_off_cannot_send))
                 return@launch
             }
             val location = lastLocation
@@ -594,11 +653,11 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         }
     }
 
-    /** Apply a new location refresh cadence immediately if a camera is connected. */
+    /** Apply a new location refresh cadence immediately when GPS is enabled. */
     fun onLocationRefreshChanged() {
-        if (!state.value.isConnected) return
+        if (!GpsPolicy.shouldAcquireLocation(settingsRepository.gpsEnabled())) return
         startLocationUpdates(sendCached = false)
-        startKeepAlive()
+        if (state.value.isConnected) startKeepAlive()
     }
 
     // -------------------------------------------------------------------------
@@ -612,6 +671,10 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         val rejection = LocationQuality.rejection(location?.toQualityFix(), System.currentTimeMillis())
         pairingSession.writeTime()
         milestone(ActivityKind.Clock, getString(R.string.milestone_clock_synced))
+        if (!GpsPolicy.shouldAcquireLocation(settingsRepository.gpsEnabled())) {
+            if (!fromSessionReady) logEvent(getString(R.string.log_gps_off_cannot_send))
+            return
+        }
         if (location != null && rejection == null) {
             sendGeo(location, forceMilestone = true)
         } else if (rejection != null && !fromSessionReady) {
@@ -663,9 +726,9 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         }
         pairingInProgress = false
         _activeCameraName.value = camera.name
-        // The camera just woke up: warm up location while the BLE handshake runs (~2-4s),
-        // so a fresh fix is ready to push the moment the session becomes usable.
-        startLocationUpdates(sendCached = false)
+        // The camera just woke up: make sure location is running while the BLE handshake
+        // runs (~2-4s), so a fresh fix is ready to push the moment the session becomes usable.
+        ensureLocationUpdates()
         pairingSession.connectToAdvertisedCamera(camera, address, advertisedId)
         return true
     }
@@ -750,7 +813,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
     }
 
     private fun maybeSendGeo(location: Location) {
-        if (!state.value.isConnected) return
+        if (!GpsPolicy.canSendGeo(settingsRepository.gpsEnabled(), state.value)) return
         if (geoTransfer.isPaused || geoTransfer.isSending) return
         val mode = settingsRepository.locationRefreshMode()
         val now = System.currentTimeMillis()
@@ -763,7 +826,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
     }
 
     private fun sendGeo(location: Location, forceMilestone: Boolean = false): Boolean {
-        if (!state.value.isConnected) return false
+        if (!GpsPolicy.canSendGeo(settingsRepository.gpsEnabled(), state.value)) return false
         val token = geoTransfer.beginSend(GeoFix(location.latitude, location.longitude)) ?: return false
         pendingMilestone = forceMilestone || !locationMilestoneSentForConnection
         val payload = GeoPayloadGenerator.build(
@@ -870,6 +933,24 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         publishGpsState()
     }
 
+    /** Start location tracking on demand unless the GPS switch is off or it is already running. */
+    private fun ensureLocationUpdates() {
+        if (!GpsPolicy.shouldAcquireLocation(settingsRepository.gpsEnabled())) return
+        if (locationManager != null) return
+        startLocationUpdates(sendCached = false)
+    }
+
+    /** Apply the persisted GPS switch without touching the camera session or watcher. */
+    private fun syncLocationTracking() {
+        if (GpsPolicy.shouldAcquireLocation(settingsRepository.gpsEnabled())) {
+            ensureLocationUpdates()
+            if (state.value.isConnected) startKeepAlive()
+        } else {
+            stopLocationUpdates()
+            stopKeepAlive()
+        }
+    }
+
     @SuppressLint("MissingPermission")
     private fun startLocationUpdates(sendCached: Boolean = true) {
         stopLocationUpdates()
@@ -882,7 +963,6 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
             logEvent(getString(R.string.log_no_location_source))
             return
         }
-        locationManager = lm
         val servicesEnabled = lm.isLocationEnabled
         locationStatusMachine.start(permission, servicesEnabled)
         if (permission == LocationPermission.Denied) {
@@ -944,6 +1024,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
                     legacyRequest(provider, interval, dist, locationListener)
                 }
             }
+            locationManager = lm
             if (providers.requestGps) {
                 try {
                     requestProvider(LocationManager.GPS_PROVIDER, gpsInterval, mode.gpsMinDistanceM)
@@ -964,6 +1045,11 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         } catch (e: SecurityException) {
             locationStatusMachine.updateEnvironment(currentLocationPermission(), servicesEnabled)
             publishGpsState()
+            try {
+                locationManager?.removeUpdates(locationListener)
+            } catch (_: Exception) {
+            }
+            locationManager = null
             logEvent(getString(R.string.log_missing_location_permission))
         }
     }
@@ -980,13 +1066,14 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
 
     private fun startKeepAlive() {
         stopKeepAlive()
+        if (!GpsPolicy.shouldAcquireLocation(settingsRepository.gpsEnabled())) return
         keepAliveJob = serviceScope.launch {
             while (isActive) {
                 val mode = settingsRepository.locationRefreshMode()
                 delay(mode.keepAliveIntervalMs)
                 val loc = lastLocation
                 if (loc != null &&
-                    state.value.isConnected &&
+                    GpsPolicy.canSendGeo(settingsRepository.gpsEnabled(), state.value) &&
                     !geoTransfer.isPaused &&
                     !geoTransfer.isSending &&
                     System.currentTimeMillis() - (geoTransfer.lastSentTime ?: 0L) >= mode.maxSendIntervalMs
@@ -1064,29 +1151,60 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
     // -------------------------------------------------------------------------
 
     private fun startForegroundCompat() {
-        val notification = NotificationHelper.build(this, state.value.label(this))
+        val notification = NotificationHelper.build(this, buildNotificationContent())
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             startForeground(NotificationHelper.NOTIFICATION_ID, notification)
             return
         }
         var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-        if (hasLocationPermission()) {
+        if (GpsPolicy.shouldAcquireLocation(settingsRepository.gpsEnabled()) &&
+            hasLocationPermission()
+        ) {
             type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
         }
-        try {
+        if (startForegroundWithType(notification, type)) return
+        val fallbackType = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        if (!startForegroundWithType(notification, fallbackType)) {
+            Log.w(TAG, "startForeground(connectedDevice) failed too")
+            stopSelf()
+        }
+    }
+
+    /**
+     * Starting or updating a location foreground service can be denied on Android 14+ when
+     * location permission is missing or the app is in the background; report the failure so
+     * callers can fall back to the connected-device type instead of crashing.
+     */
+    private fun startForegroundWithType(notification: android.app.Notification, type: Int): Boolean {
+        return try {
             startForeground(NotificationHelper.NOTIFICATION_ID, notification, type)
+            true
         } catch (e: SecurityException) {
             Log.w(TAG, "startForeground(type=$type) failed: ${e.message}")
-            try {
-                startForeground(
-                    NotificationHelper.NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-                )
-            } catch (e2: SecurityException) {
-                Log.w(TAG, "startForeground(connectedDevice) failed too: ${e2.message}")
-                stopSelf()
-            }
+            false
+        } catch (e: android.app.ForegroundServiceStartNotAllowedException) {
+            Log.w(TAG, "startForeground(type=$type) not allowed: ${e.message}")
+            false
+        }
+    }
+
+    private fun buildNotificationContent(): NotificationContent {
+        val connection = _state.value
+        return when (GpsPolicy.notificationMode(settingsRepository.gpsEnabled(), connection)) {
+            ServiceNotificationMode.GpsOnly -> NotificationContent(
+                title = getString(R.string.notif_gps_only_title),
+                text = if (connection is ConnectionState.Idle) {
+                    getString(R.string.notif_gps_only_no_camera)
+                } else {
+                    connection.label(this)
+                },
+                commands = listOf(NotificationCommand.DisableGps)
+            )
+            ServiceNotificationMode.Camera -> NotificationContent(
+                title = connection.label(this),
+                text = cameraInfo.value.model ?: _activeCameraName.value,
+                commands = listOf(NotificationCommand.Disconnect)
+            )
         }
     }
 
@@ -1108,11 +1226,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
     private fun updateServiceState(newState: ConnectionState) {
         val old = _state.value
         _state.value = newState
-        NotificationHelper.update(
-            this,
-            newState.label(this),
-            cameraInfo.value.model ?: _activeCameraName.value
-        )
+        NotificationHelper.update(this, buildNotificationContent())
         // Automatic failures never loop immediately: show the error briefly, settle into
         // calm waiting, then retry with exponential backoff (5s, 10s, ... up to 5min).
         if (newState is ConnectionState.Error) {
@@ -1123,7 +1237,6 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
             settingsRepository.autoConnectEnabled() && currentPreferredCamera() != null
         ) {
             stopKeepAlive()
-            stopLocationUpdates()
             failureCount++
             val backoff = backoffMs(failureCount)
             milestone(ActivityKind.Error, getString(R.string.milestone_retrying))

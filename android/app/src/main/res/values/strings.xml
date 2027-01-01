@@ -8,6 +8,7 @@
     <string name="action_delete">Delete</string>
     <string name="action_connect">Connect</string>
     <string name="action_disconnect">Disconnect</string>
+    <string name="action_turn_off_gps">Turn off GPS</string>
     <string name="action_unset_default">Unset Default</string>
     <string name="action_set_default">Set Default</string>
     <string name="action_auto_extract_id">Auto Extract ID</string>
@@ -35,6 +36,8 @@
     <string name="notif_sending_location">Sending location to %1$s</string>
     <string name="notif_connecting_to">Connecting to %1$s…</string>
     <string name="notif_syncing">Getting ready…</string>
+    <string name="notif_gps_only_title">Location tracking on</string>
+    <string name="notif_gps_only_no_camera">No camera connected</string>
 
     <!-- Connection status, friendly -->
     <string name="status_idle">Waiting for your camera</string>
@@ -208,6 +211,7 @@
     <string name="settings_auto_connect_body"></string>
     <string name="settings_sync_clock_title">Set camera clock</string>
     <string name="settings_sync_clock_body"></string>
+    <string name="settings_gps_title">Use GPS</string>
     <string name="settings_location_refresh_title">Location updates</string>
     <string name="settings_location_refresh_body"></string>
     <string name="settings_location_refresh_power_saver">Power saver</string>
@@ -379,6 +383,7 @@
     <string name="log_set_startup_default">Set %1$s as the startup default</string>
     <string name="log_deleted_camera">Deleted %1$s</string>
     <string name="log_gps_sending_coords">Sending location (%1$.5f, %2$.5f)</string>
+    <string name="log_gps_off_cannot_send">Location is off; cannot send GPS</string>
     <string name="log_gps_write_timeout">GPS write timed out; waiting for reconnection</string>
     <string name="log_gps_write_success">Location sent</string>
     <string name="log_no_location_source">No location source available</string>

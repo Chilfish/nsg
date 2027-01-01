@@ -112,6 +112,7 @@ private fun PreviewSettings(
             onConnectWithFixedId = {},
             onAutoConnectChange = {},
             onSyncClockChange = {},
+            onGpsEnabledChange = {},
             onLocationRefreshChange = {},
             onSpoofNameChange = {},
             onFixedDeviceIdChange = {},

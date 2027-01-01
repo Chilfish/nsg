@@ -20,6 +20,7 @@ Phones tested so far: Huawei Mate 40 Pro, Huawei MatePad Pro 10.8, and an Androi
 - Connects to saved cameras, including a preferred camera at startup, and reconnects when the camera is switched on.
 - Recovers the SnapBridge device identity from an existing pairing, so you can switch between SnapBridge and this app without deleting the pairing record.
 - Injects real GPS and network location into the camera, with a user-selected update cadence (Power saver, Balanced, Realtime).
+- Tracks location independently of the camera with a persisted **Use GPS** switch: fixes are acquired while disconnected, cached, and only written once a camera connects.
 - Syncs the phone clock to the camera's `TIME` characteristic on connect (UTC timestamp plus timezone offsets).
 - Keeps a foreground service alive in the background with an adaptive BLE watcher: a short fast scan window after activity, then a low-power scan for standby.
 - Detects a powered-on camera that has gone to sleep (screen off, Bluetooth still advertising) and stays passive: it keeps a low-power watcher and connects only when the camera wakes (half-press) or the user taps **Wake camera**; opening the app does not wake the camera.
@@ -68,13 +69,13 @@ Once the status is **Connected**, the camera LCD shows the GPS indicator or coor
 
 The Home screen centres on a hero card with the connection state and, while connected, the live location status. Below it, tiles summarise the camera clock, battery and location-update cadence (or auto-connect, clock and last shared time while disconnected), followed by recent activity and the camera facts. Serial number and pairing details live in the **Camera details** sheet. **Sync clock & location** pushes both immediately; **Camera details** opens the camera info sheet and pairing reset.
 
-You can leave the app in the background. The foreground service keeps the connection alive and continues sending location updates at the cadence chosen in Settings. When the camera is powered on but asleep, Home shows **Camera asleep** and offers **Wake camera**; the app does not wake a sleeping camera on its own, and half-pressing the shutter also wakes it and reconnects automatically.
+You can leave the app in the background. The foreground service keeps the connection alive and continues sending location updates at the cadence chosen in Settings. Location tracking runs while **Use GPS** is on, even with no camera connected; the notification then shows GPS-only status with a **Turn off GPS** action instead of camera connection text. When the camera is powered on but asleep, Home shows **Camera asleep** and offers **Wake camera**; the app does not wake a sleeping camera on its own, and half-pressing the shutter also wakes it and reconnects automatically.
 
 ## Settings
 
 Open **Settings** from the Home screen. The important options are:
 
-- **Connection & sync**: **Connect automatically** (reconnect when the camera is switched on) and **Set camera clock** (write the `TIME` characteristic on connect).
+- **Connection & sync**: **Connect automatically** (reconnect when the camera is switched on), **Set camera clock** (write the `TIME` characteristic on connect), and **Use GPS** (acquire location with or without a connected camera; turning it off does not affect the camera connection).
 - **Location updates**: **Power saver** (on connect, then every 5 minutes), **Balanced** (about every minute, or when you move), and **Realtime** (every 15 seconds while moving).
 - **Preferred camera**: the camera to use when more than one is saved.
 - **Background**: battery-optimisation exemption status and a shortcut to allow background running.

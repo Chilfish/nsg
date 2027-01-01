@@ -80,6 +80,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 autoConnect = settingsRepository.autoConnectEnabled(),
                 syncClock = settingsRepository.syncClockEnabled(),
+                gpsEnabled = settingsRepository.gpsEnabled(),
                 spoofName = settingsRepository.spoofControllerName() ?: "",
                 fixedDeviceId = settingsRepository.fixedDeviceIdRaw() ?: "",
                 locationRefreshMode = settingsRepository.locationRefreshMode()
@@ -113,6 +114,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             serviceJobs.forEach { it.cancel() }
             serviceJobs.clear()
             service = null
+            startedService = false
             _uiState.update { it.copy(serviceBound = false) }
         }
     }
@@ -148,6 +150,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         svc.gpsState
             .onEach { gps -> _uiState.update { it.copy(gpsState = gps) } }
+            .launchIn(viewModelScope)
+            .also { serviceJobs.add(it) }
+
+        svc.gpsEnabled
+            .onEach { enabled -> _uiState.update { it.copy(gpsEnabled = enabled) } }
             .launchIn(viewModelScope)
             .also { serviceJobs.add(it) }
 
@@ -210,7 +217,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onDisconnectClicked() {
         service?.disconnect()
-        startedService = false
+        if (!settingsRepository.gpsEnabled()) startedService = false
     }
 
     fun onSyncNowClicked() {
@@ -291,6 +298,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(syncClock = enabled) }
     }
 
+    fun setGpsEnabled(enabled: Boolean) {
+        settingsRepository.setGpsEnabled(enabled)
+        _uiState.update { it.copy(gpsEnabled = enabled) }
+        if (enabled) {
+            ensureServiceStarted()
+        } else if (!_uiState.value.connectionState.isConnected &&
+            !_uiState.value.connectionState.isInProgress
+        ) {
+            startedService = false
+        }
+        service?.setGpsEnabled(enabled)
+    }
+
     fun setLocationRefreshMode(mode: LocationRefreshMode) {
         settingsRepository.setLocationRefreshMode(mode)
         _uiState.update { it.copy(locationRefreshMode = mode) }
@@ -347,6 +367,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val gpsState: GpsState = GpsState(),
         val autoConnect: Boolean = true,
         val syncClock: Boolean = true,
+        val gpsEnabled: Boolean = true,
         val locationRefreshMode: LocationRefreshMode = LocationRefreshMode.BALANCED,
         val spoofName: String = "",
         val fixedDeviceId: String = ""
