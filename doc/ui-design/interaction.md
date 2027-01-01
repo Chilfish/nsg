@@ -5,8 +5,8 @@
 
 ## 1. Navigation
 
-`NikonApp` holds three screens in `AppScreen { Home, Pair, Settings }` and switches between them with
-`AnimatedContent`:
+`NikonApp` holds the screens in `AppScreen { Home, Pair, Settings, About, Map }` and switches
+between them with `AnimatedContent`:
 
 ```kotlin
 AnimatedContent(
@@ -19,10 +19,13 @@ AnimatedContent(
 ```
 
 - Home is the root. Settings opens from the gear button; Pair opens from Home or Settings and
-  returns to where it came from (`pairReturnTo`).
+  returns to where it came from (`pairReturnTo`). Map opens from the Home preview card and returns
+  to Home; the expanded map keeps user pan/zoom and does not follow new fixes unless the user taps
+  recenter.
 - Details and dialogs are overlays layered on the current screen (`CameraDetailsSheet`,
   `AlertDialog`, `DropdownMenu`), not routes.
-- Back from Pair or Settings returns to the previous screen; back from Home exits the app.
+- Back from Pair or Settings returns to the previous screen; back from Map returns to Home; back
+  from Home exits the app.
 - Screen state (`screen`, `pairReturnTo`, `detailsCameraName`) is `rememberSaveable`.
 
 ## 2. Predictive back
@@ -37,7 +40,9 @@ AnimatedContent(
 ## 3. Insets and system UI
 
 - Every screen is a `Scaffold`; pass its `PaddingValues` into `ScreenColumn(contentPadding = padding)`
-  so the status bar and navigation bar are respected. Never hard-code a top inset.
+  so the status bar and navigation bar are respected. Never hard-code a top inset. The Map page is
+  the exception: its map fills the remaining space below the header, so it uses a non-scrolling
+  `Column` with the same `PaddingValues` instead of `ScreenColumn`.
 - `MainActivity` calls `enableEdgeToEdge()`; system bars are transparent and content scrolls under
   them.
 - The IME is handled by `imePadding()` inside `ScreenColumn`; the manifest keeps

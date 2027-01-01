@@ -213,6 +213,8 @@ private fun PreviewSettings() {
             onGpsEnabledChange = {},
             onLocationRefreshChange = {},
             onLocationAccuracyChange = {},
+            onMapPreviewChange = {},
+            onMapSourceChange = {},
             onSpoofNameChange = {},
             onFixedDeviceIdChange = {},
             onAllowBackground = {},

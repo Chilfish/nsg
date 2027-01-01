@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
@@ -88,6 +89,8 @@ import info.skyblond.nsp.data.LocationAccuracy
 import info.skyblond.nsp.data.LocationRefreshMode
 import info.skyblond.nsp.data.PairedCamera
 import info.skyblond.nsp.data.PairingDataSelection
+import info.skyblond.nsp.map.MapSource
+import info.skyblond.nsp.map.MapSources
 import info.skyblond.nsp.service.ConnectionState
 import info.skyblond.nsp.service.LocationPermission
 import info.skyblond.nsp.ui.theme.Motion
@@ -111,6 +114,8 @@ fun SettingsScreen(
     onGpsEnabledChange: (Boolean) -> Unit,
     onLocationRefreshChange: (LocationRefreshMode) -> Unit,
     onLocationAccuracyChange: (LocationAccuracy) -> Unit,
+    onMapPreviewChange: (Boolean) -> Unit,
+    onMapSourceChange: (MapSource) -> Unit,
     onSpoofNameChange: (String) -> Unit,
     onFixedDeviceIdChange: (String) -> Unit,
     onAllowBackground: () -> Unit,
@@ -228,6 +233,22 @@ fun SettingsScreen(
                 LocationAccuracySetting(
                     accuracy = uiState.locationAccuracy,
                     onChange = onLocationAccuracyChange
+                )
+            }
+
+            // ---------------- Map ----------------
+            SettingsSection(title = stringResource(R.string.settings_section_map)) {
+                SettingSwitchRow(
+                    title = stringResource(R.string.settings_map_preview_title),
+                    body = null,
+                    checked = uiState.showMapPreview,
+                    onCheckedChange = onMapPreviewChange
+                ) {
+                    Icon(Icons.Filled.Place, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
+                MapSourceSetting(
+                    source = uiState.mapSource,
+                    onChange = onMapSourceChange
                 )
             }
 
@@ -1017,6 +1038,72 @@ internal fun LocationAccuracy.labelRes(): Int = when (this) {
     LocationAccuracy.TWENTY -> R.string.settings_location_accuracy_20
     LocationAccuracy.FIFTY -> R.string.settings_location_accuracy_50
     LocationAccuracy.HUNDRED -> R.string.settings_location_accuracy_100
+}
+
+@Composable
+private fun MapSourceSetting(
+    source: MapSource,
+    onChange: (MapSource) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            GlyphBadge(
+                size = 36.dp,
+                shape = RoundedCornerShape(14.dp),
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+            ) {
+                Icon(Icons.Filled.Place, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
+            Text(
+                text = stringResource(R.string.settings_map_source_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            MapSources.all.forEachIndexed { index, option ->
+                SegmentedButton(
+                    selected = source.id == option.id,
+                    onClick = { onChange(option) },
+                    shape = SegmentedButtonDefaults.itemShape(
+                        index = index,
+                        count = MapSources.all.size
+                    ),
+                    colors = SegmentedButtonDefaults.colors(
+                        activeContainerColor = MaterialTheme.colorScheme.primary,
+                        activeContentColor = MaterialTheme.colorScheme.onPrimary,
+                        activeBorderColor = Color.Transparent,
+                        inactiveContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        inactiveBorderColor = Color.Transparent
+                    ),
+                    icon = {},
+                    label = { Text(option.label, maxLines = 1) }
+                )
+            }
+        }
+        Text(
+            text = stringResource(source.descriptionRes()),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+internal fun MapSource.descriptionRes(): Int = when (id) {
+    MapSources.OPENFREEMAP_ID -> R.string.map_source_openfreemap_desc
+    MapSources.AMAP_ID -> R.string.map_source_amap_desc
+    MapSources.GOOGLE_ID -> R.string.map_source_google_desc
+    else -> R.string.map_source_openfreemap_desc
 }
 
 @Composable

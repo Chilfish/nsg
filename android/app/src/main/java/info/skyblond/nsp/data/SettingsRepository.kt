@@ -2,6 +2,9 @@ package info.skyblond.nsp.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import info.skyblond.nsp.map.MapSettings
+import info.skyblond.nsp.map.MapSettingsStore
+import info.skyblond.nsp.map.MapSource
 
 /**
  * Lightweight persistence for paired cameras. Stores a JSON string per camera.
@@ -10,6 +13,8 @@ class SettingsRepository(context: Context) {
 
     private val prefs: SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    private val mapSettings = MapSettings(SharedPreferencesMapSettingsStore(prefs))
 
     fun loadSavedCameras(): List<PairedCamera> {
         return prefs.getStringSet(KEY_CAMERAS, emptySet())?.map {
@@ -193,6 +198,20 @@ class SettingsRepository(context: Context) {
         prefs.edit().putInt(KEY_LOCATION_ACCURACY, accuracy.meters).apply()
     }
 
+    /** Whether the Home map preview card is shown; also gates map tile requests. */
+    fun mapPreviewEnabled(): Boolean = mapSettings.previewEnabled()
+
+    fun setMapPreviewEnabled(enabled: Boolean) {
+        mapSettings.setPreviewEnabled(enabled)
+    }
+
+    /** Selected map source, or the region default when the user has not chosen one. */
+    fun mapSource(): MapSource = mapSettings.source()
+
+    fun setMapSource(source: MapSource) {
+        mapSettings.setSource(source)
+    }
+
     /** Last manual update check result, stored opaquely by UpdateCenter. */
     fun lastUpdateCheck(): String? = prefs.getString(KEY_UPDATE_LAST_CHECK, null)
 
@@ -230,3 +249,22 @@ class SettingsRepository(context: Context) {
 
 /** Fixed controller identity: [device] (4 bytes) and optional [nonce] (4 bytes). */
 data class FixedIdentity(val device: Long, val nonce: Long?)
+
+private class SharedPreferencesMapSettingsStore(
+    private val prefs: SharedPreferences
+) : MapSettingsStore {
+    override fun getBoolean(key: String, defaultValue: Boolean): Boolean =
+        prefs.getBoolean(key, defaultValue)
+
+    override fun putBoolean(key: String, value: Boolean) {
+        prefs.edit().putBoolean(key, value).apply()
+    }
+
+    override fun getString(key: String): String? = prefs.getString(key, null)
+
+    override fun putString(key: String, value: String?) {
+        prefs.edit().apply {
+            if (value == null) remove(key) else putString(key, value)
+        }.apply()
+    }
+}

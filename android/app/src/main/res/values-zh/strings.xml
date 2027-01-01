@@ -18,7 +18,7 @@
 
     <!-- Permissions / Bluetooth gate -->
     <string name="permission_title">先简单设置一下</string>
-    <string name="permission_rationale">Nikon Smart GPS 需要蓝牙和位置权限，用来找到相机并把你的位置发给它。所有数据都只留在手机上。</string>
+    <string name="permission_rationale">Nikon Smart GPS 需要蓝牙和位置权限，用来找到相机并把你的位置发给它。</string>
     <string name="permission_grant">继续</string>
     <string name="permission_denied_title">需要这些权限</string>
     <string name="permission_denied_message">请在系统设置中允许蓝牙和位置权限，应用才能找到相机。</string>
@@ -250,7 +250,25 @@
     <string name="settings_fixed_id_support">8 或 16 位十六进制。仅在你已知该 ID 时修改。</string>
     <string name="settings_about_title">关于</string>
     <string name="settings_about_body">Nikon Smart GPS %1$s</string>
-    <string name="settings_about_text">通过蓝牙把手机的位置和时间共享给尼康相机，全程只在手机上运行。</string>
+    <string name="settings_about_text">通过蓝牙把手机的位置和时间共享给尼康相机。地图会从所选地图源加载瓦片。</string>
+
+    <!-- Map -->
+    <string name="settings_section_map">地图</string>
+    <string name="settings_map_preview_title">显示地图预览</string>
+    <string name="settings_map_source_title">地图源</string>
+    <string name="map_source_openfreemap_desc">全球 · OpenStreetMap 数据 · WGS-84</string>
+    <string name="map_source_amap_desc">中国大陆 · GCJ-02 坐标</string>
+    <string name="map_source_google_desc">中国大陆以外 · WGS-84</string>
+    <string name="map_title">位置地图</string>
+    <string name="map_expand">展开地图</string>
+    <string name="map_recenter">重新居中地图</string>
+    <string name="map_no_location">暂无位置</string>
+    <string name="map_marker_description">手机位置</string>
+    <string name="map_status_checking">正在检查网络</string>
+    <string name="map_status_loading">正在加载地图</string>
+    <string name="map_status_available">地图已加载</string>
+    <string name="map_status_offline">离线</string>
+    <string name="map_status_unavailable">地图数据不可用</string>
 
     <!-- About screen -->
     <string name="about_title">关于</string>

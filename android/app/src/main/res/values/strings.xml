@@ -18,7 +18,7 @@
 
     <!-- Permissions / Bluetooth gate -->
     <string name="permission_title">Let’s get you set up</string>
-    <string name="permission_rationale">Nikon Smart GPS needs Bluetooth and location access to find your camera and send it where you are. Nothing leaves your phone.</string>
+    <string name="permission_rationale">Nikon Smart GPS needs Bluetooth and location access to find your camera and send it where you are.</string>
     <string name="permission_grant">Continue</string>
     <string name="permission_denied_title">Access is needed</string>
     <string name="permission_denied_message">Allow Bluetooth and location in Settings so the app can find your camera.</string>
@@ -250,7 +250,25 @@
     <string name="settings_fixed_id_support">8 or 16 hex digits. Only change this if you already know the ID.</string>
     <string name="settings_about_title">About</string>
     <string name="settings_about_body">Nikon Smart GPS %1$s</string>
-    <string name="settings_about_text">Shares your phone’s location and clock with Nikon cameras over Bluetooth. Works entirely on the phone.</string>
+    <string name="settings_about_text">Shares your phone’s location and clock with Nikon cameras over Bluetooth. The optional map loads tiles from the selected map source.</string>
+
+    <!-- Map -->
+    <string name="settings_section_map">Map</string>
+    <string name="settings_map_preview_title">Show map preview</string>
+    <string name="settings_map_source_title">Map source</string>
+    <string name="map_source_openfreemap_desc">Global · OpenStreetMap data · WGS-84</string>
+    <string name="map_source_amap_desc">Mainland China · GCJ-02 coordinates</string>
+    <string name="map_source_google_desc">Outside mainland China · WGS-84</string>
+    <string name="map_title">Location map</string>
+    <string name="map_expand">Expand map</string>
+    <string name="map_recenter">Recentre map</string>
+    <string name="map_no_location">No location available</string>
+    <string name="map_marker_description">Phone location</string>
+    <string name="map_status_checking">Checking network</string>
+    <string name="map_status_loading">Loading map</string>
+    <string name="map_status_available">Map loaded</string>
+    <string name="map_status_offline">Offline</string>
+    <string name="map_status_unavailable">Map data unavailable</string>
 
     <!-- About screen -->
     <string name="about_title">About</string>

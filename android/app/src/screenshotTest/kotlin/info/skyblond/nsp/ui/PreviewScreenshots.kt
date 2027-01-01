@@ -1,12 +1,16 @@
 package info.skyblond.nsp.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import com.android.tools.screenshot.PreviewTest
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import info.skyblond.nsp.ble.CameraInfo
 import info.skyblond.nsp.data.DiscoveredCamera
 import info.skyblond.nsp.data.PairedCamera
+import info.skyblond.nsp.map.MapConnectivityStatus
+import info.skyblond.nsp.map.MapSource
+import info.skyblond.nsp.map.MapSources
 import info.skyblond.nsp.service.ActivityEvent
 import info.skyblond.nsp.service.ActivityKind
 import info.skyblond.nsp.service.ConnectionState
@@ -58,7 +62,9 @@ private fun previewState(
     autoConnect: Boolean = true,
     fixedDeviceId: String = "",
     activity: List<ActivityEvent> = previewActivity,
-    gpsEnabled: Boolean = true
+    gpsEnabled: Boolean = true,
+    mapSource: MapSource = MapSources.OpenFreeMap,
+    showMapPreview: Boolean = true
 ) = MainViewModel.UiState(
     serviceBound = true,
     connectionState = connectionState,
@@ -72,13 +78,39 @@ private fun previewState(
     autoConnect = autoConnect,
     syncClock = true,
     fixedDeviceId = fixedDeviceId,
-    gpsEnabled = gpsEnabled
+    gpsEnabled = gpsEnabled,
+    mapSource = mapSource,
+    showMapPreview = showMapPreview
 )
 
 @Composable
-private fun PreviewApp(state: MainViewModel.UiState, batteryExempt: Boolean = true) {
+private fun PreviewApp(
+    state: MainViewModel.UiState,
+    batteryExempt: Boolean = true,
+    connectivityOverride: MapConnectivityStatus? = null
+) {
     NikonSmartGPSTheme(dynamicColor = false) {
-        NikonApp(uiState = state, actions = AppActions(), batteryExempt = batteryExempt)
+        CompositionLocalProvider(
+            LocalMapRendering provides MapRendering.Placeholder,
+            LocalMapConnectivityOverride provides connectivityOverride
+        ) {
+            NikonApp(uiState = state, actions = AppActions(), batteryExempt = batteryExempt)
+        }
+    }
+}
+
+@Composable
+private fun PreviewMapPage(
+    state: MainViewModel.UiState,
+    connectivityOverride: MapConnectivityStatus? = null
+) {
+    NikonSmartGPSTheme(dynamicColor = false) {
+        CompositionLocalProvider(
+            LocalMapRendering provides MapRendering.Placeholder,
+            LocalMapConnectivityOverride provides connectivityOverride
+        ) {
+            MapScreen(uiState = state, onBack = {})
+        }
     }
 }
 
@@ -119,6 +151,8 @@ private fun PreviewSettings(
             onGpsEnabledChange = {},
             onLocationRefreshChange = {},
             onLocationAccuracyChange = {},
+            onMapPreviewChange = {},
+            onMapSourceChange = {},
             onSpoofNameChange = {},
             onFixedDeviceIdChange = {},
             onAllowBackground = {},
@@ -246,6 +280,80 @@ private fun ScreenshotHomeError() {
     PreviewApp(
         previewState(connectionState = ConnectionState.Error("Camera disconnected")),
         batteryExempt = false
+    )
+}
+
+@Preview(name = "Home – AMap preview", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotHomeMapAmap() {
+    PreviewApp(
+        previewState(
+            connectionState = ConnectionState.Ready,
+            gps = previewGps.copy(latitude = 31.230416, longitude = 121.473701),
+            mapSource = MapSources.AMap
+        )
+    )
+}
+
+@Preview(name = "Home – map offline", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotHomeMapOffline() {
+    PreviewApp(
+        previewState(connectionState = ConnectionState.Ready, gps = previewGps),
+        connectivityOverride = MapConnectivityStatus.Offline
+    )
+}
+
+@Preview(name = "Home – map data unavailable", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotHomeMapUnavailable() {
+    PreviewApp(
+        previewState(connectionState = ConnectionState.Ready, gps = previewGps),
+        connectivityOverride = MapConnectivityStatus.Unavailable
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Map
+// ---------------------------------------------------------------------------
+
+@PreviewLightDark
+@Preview(name = "Map – live", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotMapLive() {
+    PreviewMapPage(
+        previewState(connectionState = ConnectionState.Ready, gps = previewGps)
+    )
+}
+
+@Preview(name = "Map – no location", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotMapNoLocation() {
+    PreviewMapPage(previewState(connectionState = ConnectionState.Ready, gps = GpsState()))
+}
+
+@Preview(name = "Map – offline", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotMapOffline() {
+    PreviewMapPage(
+        previewState(connectionState = ConnectionState.Ready, gps = previewGps),
+        connectivityOverride = MapConnectivityStatus.Offline
+    )
+}
+
+@Preview(name = "Map – data unavailable", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotMapUnavailable() {
+    PreviewMapPage(
+        previewState(connectionState = ConnectionState.Ready, gps = previewGps),
+        connectivityOverride = MapConnectivityStatus.Unavailable
     )
 }
 

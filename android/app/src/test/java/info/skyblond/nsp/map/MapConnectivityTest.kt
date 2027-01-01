@@ -1,0 +1,53 @@
+package info.skyblond.nsp.map
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class MapConnectivityTest {
+
+    @Test
+    fun offlineTakesPrecedenceOverLoadingResult() {
+        MapLoadingState.entries.forEach { loading ->
+            assertEquals(
+                MapConnectivityStatus.Offline,
+                MapConnectivityStatus.resolve(networkAvailable = false, loadingState = loading)
+            )
+        }
+    }
+
+    @Test
+    fun tileLoadFailureIsUnavailableEvenWhenNetworkPathLooksUsable() {
+        assertEquals(
+            MapConnectivityStatus.Unavailable,
+            MapConnectivityStatus.resolve(networkAvailable = true, loadingState = MapLoadingState.Failed)
+        )
+        assertEquals(
+            MapConnectivityStatus.Unavailable,
+            MapConnectivityStatus.resolve(networkAvailable = null, loadingState = MapLoadingState.Failed)
+        )
+    }
+
+    @Test
+    fun unknownNetworkStateShowsChecking() {
+        assertEquals(
+            MapConnectivityStatus.Checking,
+            MapConnectivityStatus.resolve(networkAvailable = null, loadingState = MapLoadingState.Loading)
+        )
+        assertEquals(
+            MapConnectivityStatus.Checking,
+            MapConnectivityStatus.resolve(networkAvailable = null, loadingState = MapLoadingState.Loaded)
+        )
+    }
+
+    @Test
+    fun loadingAndAvailableDistinguishTileProgress() {
+        assertEquals(
+            MapConnectivityStatus.Loading,
+            MapConnectivityStatus.resolve(networkAvailable = true, loadingState = MapLoadingState.Loading)
+        )
+        assertEquals(
+            MapConnectivityStatus.Available,
+            MapConnectivityStatus.resolve(networkAvailable = true, loadingState = MapLoadingState.Loaded)
+        )
+    }
+}

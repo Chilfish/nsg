@@ -1,6 +1,7 @@
 package info.skyblond.nsp
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
@@ -13,21 +14,29 @@ import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import info.skyblond.nsp.ble.CameraInfo
 import info.skyblond.nsp.data.DiscoveredCamera
 import info.skyblond.nsp.data.PairedCamera
 import info.skyblond.nsp.data.PairingDataSelection
+import info.skyblond.nsp.map.MapConnectivityStatus
+import info.skyblond.nsp.map.MapSources
 import info.skyblond.nsp.service.ConnectionState
 import info.skyblond.nsp.service.GpsState
 import info.skyblond.nsp.service.LocationQuality
 import info.skyblond.nsp.service.LocationStatus
 import info.skyblond.nsp.service.LocationTransferState
 import info.skyblond.nsp.ui.AppActions
+import info.skyblond.nsp.ui.LocalMapConnectivityOverride
+import info.skyblond.nsp.ui.LocalMapRendering
+import info.skyblond.nsp.ui.LocationMapTestTags
 import info.skyblond.nsp.ui.MainViewModel
+import info.skyblond.nsp.ui.MapRendering
 import info.skyblond.nsp.ui.NikonApp
 import info.skyblond.nsp.ui.readDependencies
 import info.skyblond.nsp.ui.theme.NikonSmartGPSTheme
@@ -90,6 +99,8 @@ class NikonAppFlowTest {
         onSyncClockChange = { calls += "syncClock:$it" },
         onGpsEnabledChange = { calls += "gpsEnabled:$it" },
         onLocationAccuracyChange = { calls += "locationAccuracy:${it.meters}" },
+        onMapPreviewChange = { calls += "mapPreview:$it" },
+        onMapSourceChange = { calls += "mapSource:${it.id}" },
         onSpoofNameChange = {
             lastSpoofName = it
             calls += "spoofName:$it"
@@ -106,24 +117,37 @@ class NikonAppFlowTest {
     )
 
     private lateinit var updateState: MutableState<UpdateSnapshot>
+    private var connectivityOverride: MutableState<MapConnectivityStatus?>? = null
 
     private fun setApp(
         initial: MainViewModel.UiState,
         batteryExempt: Boolean = true,
-        initialUpdate: UpdateSnapshot = UpdateSnapshot()
+        initialUpdate: UpdateSnapshot = UpdateSnapshot(),
+        initialConnectivity: MapConnectivityStatus? = null
     ) {
         state = mutableStateOf(initial)
         updateState = mutableStateOf(initialUpdate)
+        connectivityOverride = mutableStateOf(initialConnectivity)
         rule.setContent {
             NikonSmartGPSTheme(darkTheme = false, dynamicColor = false) {
-                NikonApp(
-                    uiState = state.value,
-                    actions = actions,
-                    batteryExempt = batteryExempt,
-                    updateState = updateState.value
-                )
+                CompositionLocalProvider(
+                    LocalMapRendering provides MapRendering.Placeholder,
+                    LocalMapConnectivityOverride provides connectivityOverride?.value
+                ) {
+                    NikonApp(
+                        uiState = state.value,
+                        actions = actions,
+                        batteryExempt = batteryExempt,
+                        updateState = updateState.value
+                    )
+                }
             }
         }
+        rule.waitForIdle()
+    }
+
+    private fun updateConnectivity(status: MapConnectivityStatus?) {
+        rule.runOnIdle { connectivityOverride?.value = status }
         rule.waitForIdle()
     }
 
@@ -627,8 +651,9 @@ class NikonAppFlowTest {
         rule.onNodeWithContentDescription(text(R.string.home_settings)).performClick()
         rule.waitForIdle()
 
-        // Fourth toggle expands the Advanced card.
-        rule.onAllNodes(isToggleable())[3].performClick()
+        // Fifth toggle expands the Advanced card (0 auto-connect, 1 sync clock, 2 GPS,
+        // 3 show map preview, 4 advanced).
+        rule.onAllNodes(isToggleable())[4].performClick()
         rule.waitForIdle()
         rule.onNodeWithText(text(R.string.settings_controller_name_title)).assertIsDisplayed()
         rule.onNodeWithText(text(R.string.settings_fixed_id_title)).assertIsDisplayed()
@@ -848,5 +873,176 @@ class NikonAppFlowTest {
         rule.onNodeWithText("0x0A0B0C0D").assertIsDisplayed()
         rule.onNodeWithText(text(R.string.details_send_now)).assertIsNotEnabled()
         rule.onNodeWithText(text(R.string.send_now_unavailable_not_connected)).assertIsDisplayed()
+    }
+
+    // -------------------------------------------------------------------------
+    // Map
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun home_mapPreviewShowsMarkerNoLocationAndExpandsToInteractivePage() {
+        // Fresh install (no camera, no fix): the preview is still visible with an explicit
+        // "No location available" overlay and no marker.
+        setApp(MainViewModel.UiState(serviceBound = true))
+
+        rule.onNodeWithTag(LocationMapTestTags.MAP).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithContentDescription(text(R.string.map_expand)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.map_no_location)).assertIsDisplayed()
+        rule.onNodeWithTag(LocationMapTestTags.MARKER).assertDoesNotExist()
+
+        // Expanded map without a fix has no recenter action; back returns home.
+        rule.onNodeWithContentDescription(text(R.string.map_expand)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.map_title)).assertIsDisplayed()
+        rule.onNodeWithTag(LocationMapTestTags.MAP).assertIsDisplayed()
+        rule.onNodeWithContentDescription(text(R.string.map_recenter)).assertDoesNotExist()
+
+        rule.onNodeWithContentDescription(text(R.string.cd_back)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.app_name)).assertIsDisplayed()
+
+        // Live fix arrives: marker replaces the overlay, preview follows the new fix.
+        update {
+            it.copy(
+                gpsState = GpsState(
+                    status = LocationStatus.Ready,
+                    latitude = 39.9,
+                    longitude = 116.4,
+                    accuracyMeters = 8f
+                )
+            )
+        }
+        rule.onNodeWithTag(LocationMapTestTags.MARKER).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.map_no_location)).assertDoesNotExist()
+
+        update {
+            it.copy(gpsState = it.gpsState.copy(latitude = 31.230416, longitude = 121.473701))
+        }
+        rule.onNodeWithTag(LocationMapTestTags.MARKER).assertIsDisplayed()
+
+        // Expanded map offers recenter; new fixes do not close the page or remove the action.
+        rule.onNodeWithContentDescription(text(R.string.map_expand)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.map_title)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(text(R.string.map_recenter)).assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        update {
+            it.copy(gpsState = it.gpsState.copy(latitude = 31.2305, longitude = 121.4738))
+        }
+        rule.onNodeWithContentDescription(text(R.string.map_recenter)).assertIsDisplayed()
+        rule.onNodeWithTag(LocationMapTestTags.MARKER).assertIsDisplayed()
+
+        // Predictive/system back from the map returns home.
+        pressBack()
+        rule.onNodeWithText(text(R.string.app_name)).assertIsDisplayed()
+    }
+
+    @Test
+    fun home_mapConnectivityBadgeDistinguishesOfflineTileFailureAndAvailable() {
+        setApp(
+            MainViewModel.UiState(
+                serviceBound = true,
+                gpsState = GpsState(
+                    status = LocationStatus.Ready,
+                    latitude = 39.9,
+                    longitude = 116.4,
+                    accuracyMeters = 8f
+                )
+            ),
+            initialConnectivity = MapConnectivityStatus.Offline
+        )
+        rule.onNodeWithTag(LocationMapTestTags.CONNECTIVITY_BADGE).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.map_status_offline)).assertIsDisplayed()
+
+        // Network path exists but tiles failed: distinct from offline.
+        updateConnectivity(MapConnectivityStatus.Unavailable)
+        rule.onNodeWithText(text(R.string.map_status_unavailable)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.map_status_offline)).assertDoesNotExist()
+
+        updateConnectivity(MapConnectivityStatus.Available)
+        rule.onNodeWithText(text(R.string.map_status_available)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.map_status_unavailable)).assertDoesNotExist()
+    }
+
+    @Test
+    fun home_mapPreviewHiddenWhenSettingDisabled() {
+        setApp(MainViewModel.UiState(serviceBound = true, showMapPreview = false))
+
+        rule.onNodeWithTag(LocationMapTestTags.MAP).assertDoesNotExist()
+
+        update { it.copy(showMapPreview = true) }
+        rule.onNodeWithTag(LocationMapTestTags.MAP).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun settings_mapSectionTogglesPreviewAndSelectsSource() {
+        setApp(
+            MainViewModel.UiState(
+                serviceBound = true,
+                savedCameras = listOf(camera),
+                defaultCameraName = camera.name,
+                mapSource = MapSources.OpenFreeMap,
+                showMapPreview = true
+            )
+        )
+
+        rule.onNodeWithContentDescription(text(R.string.home_settings)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.settings_map_preview_title))
+            .performScrollTo()
+            .assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.settings_map_source_title)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.map_source_openfreemap_desc)).performScrollTo().assertIsDisplayed()
+
+        // Toggle indices: 0 auto-connect, 1 sync clock, 2 GPS, 3 show map preview.
+        rule.onAllNodes(isToggleable())[3].performClick()
+        rule.waitForIdle()
+        assert("mapPreview:false" in calls)
+
+        rule.onNodeWithText("AMap").performScrollTo().performClick()
+        rule.waitForIdle()
+        assert("mapSource:amap" in calls)
+        update { it.copy(mapSource = MapSources.AMap) }
+        rule.onNodeWithText(text(R.string.map_source_amap_desc)).performScrollTo().assertIsDisplayed()
+
+        rule.onNodeWithText("Google").performScrollTo().performClick()
+        rule.waitForIdle()
+        assert("mapSource:google" in calls)
+        update { it.copy(mapSource = MapSources.Google) }
+        rule.onNodeWithText(text(R.string.map_source_google_desc)).performScrollTo().assertIsDisplayed()
+
+        rule.onNodeWithText("OpenFreeMap").performScrollTo().performClick()
+        rule.waitForIdle()
+        assert("mapSource:openfreemap" in calls)
+        update { it.copy(mapSource = MapSources.OpenFreeMap) }
+        rule.onNodeWithText(text(R.string.map_source_openfreemap_desc)).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun mapSourceAmapKeepsNumericCoordinatesInWgs84() {
+        setApp(
+            MainViewModel.UiState(
+                serviceBound = true,
+                connectionState = ConnectionState.Ready,
+                savedCameras = listOf(camera),
+                defaultCameraName = camera.name,
+                activeCameraName = camera.name,
+                mapSource = MapSources.AMap,
+                gpsState = GpsState(
+                    status = LocationStatus.Ready,
+                    latitude = 31.230416,
+                    longitude = 121.473701,
+                    accuracyMeters = 8f,
+                    altitudeMeters = 12.0
+                )
+            )
+        )
+
+        // Home preview renders with AMap selected; the numeric UI still shows the WGS-84 fix.
+        rule.onNodeWithTag(LocationMapTestTags.MARKER).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.home_camera_details)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.details_latitude_north, "31.230416")).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.details_longitude_east, "121.473701")).assertIsDisplayed()
     }
 }

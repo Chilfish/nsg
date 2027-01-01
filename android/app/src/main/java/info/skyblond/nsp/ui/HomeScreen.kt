@@ -82,6 +82,7 @@ fun HomeScreen(
     onDisconnect: () -> Unit,
     onSyncNow: () -> Unit,
     onOpenDetails: (PairedCamera) -> Unit,
+    onOpenMap: () -> Unit,
     onAllowBackground: () -> Unit
 ) {
     Scaffold { padding ->
@@ -104,7 +105,16 @@ fun HomeScreen(
                 label = "homeContent"
             ) { empty ->
                 if (empty) {
-                    EmptyCameraState(onPair = onOpenPair)
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        EmptyCameraState(onPair = onOpenPair)
+                        if (uiState.showMapPreview) {
+                            MapPreviewCard(
+                                gpsState = uiState.gpsState,
+                                source = uiState.mapSource,
+                                onExpand = onOpenMap
+                            )
+                        }
+                    }
                 } else {
                     val camera = cameras.firstOrNull { it.name == uiState.activeCameraName }
                         ?: uiState.defaultCameraName?.let { name -> cameras.firstOrNull { it.name == name } }
@@ -118,6 +128,13 @@ fun HomeScreen(
                             onSyncNow = onSyncNow,
                             onOpenDetails = { onOpenDetails(camera) }
                         )
+                        if (uiState.showMapPreview) {
+                            MapPreviewCard(
+                                gpsState = uiState.gpsState,
+                                source = uiState.mapSource,
+                                onExpand = onOpenMap
+                            )
+                        }
                         InfoTiles(camera = camera, uiState = uiState)
                         if (uiState.activityEvents.isNotEmpty()) {
                             ActivitySection(events = uiState.activityEvents)
