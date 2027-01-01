@@ -35,7 +35,7 @@ App 已经能正常使用，当前版本是 1.1.0。
 
 ## 安装
 
-从 [Releases](https://github.com/HowenXu/nsg/releases) 下载 `nsg.apk` 安装。
+从 [Releases](https://github.com/Chilfish/nsg/releases) 下载 `nsg.apk` 安装。
 
 第一次打开需要给这些权限：
 

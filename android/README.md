@@ -35,7 +35,7 @@ Phones tested so far: Huawei Mate 40 Pro, Huawei MatePad Pro 10.8, and an Androi
 
 ## Install
 
-Download `nsg.apk` from [Releases](https://github.com/HowenXu/nsg/releases) and install it.
+Download `nsg.apk` from [Releases](https://github.com/Chilfish/nsg/releases) and install it.
 
 On first launch, grant:
 
