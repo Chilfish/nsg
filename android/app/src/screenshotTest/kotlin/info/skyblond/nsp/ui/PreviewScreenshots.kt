@@ -224,6 +224,18 @@ private fun ScreenshotHomeConnected() {
     PreviewApp(previewState(connectionState = ConnectionState.Ready, gps = previewGps))
 }
 
+@Preview(name = "Home – location paused", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotHomeLocationPaused() {
+    PreviewApp(
+        previewState(
+            connectionState = ConnectionState.Ready,
+            gps = previewGps.copy(status = LocationStatus.Paused)
+        )
+    )
+}
+
 @Preview(name = "Home – locating", showSystemUi = true, widthDp = 412, heightDp = 915)
 @PreviewTest
 @Composable

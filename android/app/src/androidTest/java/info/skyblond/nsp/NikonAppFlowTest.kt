@@ -468,6 +468,55 @@ class NikonAppFlowTest {
     }
 
     @Test
+    fun locationPausedStatusIsDistinctFromLocationOff() {
+        setApp(
+            MainViewModel.UiState(
+                initialLoadComplete = true,
+                serviceBound = true,
+                connectionState = ConnectionState.Ready,
+                savedCameras = listOf(camera),
+                defaultCameraName = camera.name,
+                activeCameraName = camera.name,
+                gpsEnabled = true,
+                gpsState = GpsState(
+                    status = LocationStatus.Paused,
+                    latitude = 39.9,
+                    longitude = 116.4,
+                    accuracyMeters = 8f
+                )
+            )
+        )
+        // GPS switch is on but acquisition is deferred: not "Location is off".
+        rule.onNodeWithText(text(R.string.home_location_paused)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.home_location_off)).assertDoesNotExist()
+
+        rule.onNodeWithText(text(R.string.home_camera_details)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.details_send_now)).assertIsNotEnabled()
+        rule.onNodeWithText(text(R.string.send_now_unavailable_paused)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.send_now_unavailable_location_off)).assertDoesNotExist()
+
+        // Location status Off (GPS switch off) uses the distinct "Location is off" copy.
+        update {
+            it.copy(
+                gpsEnabled = false,
+                gpsState = it.gpsState.copy(status = LocationStatus.Off)
+            )
+        }
+        rule.onNodeWithText(text(R.string.send_now_unavailable_gps_off)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.send_now_unavailable_paused)).assertDoesNotExist()
+
+        update {
+            it.copy(
+                gpsEnabled = true,
+                gpsState = it.gpsState.copy(status = LocationStatus.Off)
+            )
+        }
+        rule.onNodeWithText(text(R.string.send_now_unavailable_location_off)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.send_now_unavailable_paused)).assertDoesNotExist()
+    }
+
+    @Test
     fun idleHome_connectStartsPairingAction() {
         setApp(
             MainViewModel.UiState(

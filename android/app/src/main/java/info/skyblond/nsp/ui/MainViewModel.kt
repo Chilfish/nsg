@@ -117,6 +117,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun unbindService() {
         val context = getApplication<Application>()
         try {
+            // The activity is stopping: let the service pause background acquisition when no
+            // camera session is active.
+            service?.onAppBackground()
             service?.let { context.unbindService(serviceConnection) }
         } catch (_: IllegalArgumentException) {
             // already unbound

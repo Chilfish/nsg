@@ -220,7 +220,7 @@ fun SettingsScreen(
                 }
                 SettingSwitchRow(
                     title = stringResource(R.string.settings_gps_title),
-                    body = null,
+                    body = stringResource(R.string.settings_gps_body).ifBlank { null },
                     checked = uiState.gpsEnabled,
                     onCheckedChange = onGpsEnabledChange
                 ) {

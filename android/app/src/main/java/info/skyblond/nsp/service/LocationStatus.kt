@@ -6,6 +6,8 @@ package info.skyblond.nsp.service
  */
 sealed class LocationStatus {
     data object Off : LocationStatus()
+    /** GPS switch is on, but acquisition is deferred by policy (background, no camera session). */
+    data object Paused : LocationStatus()
     data object Waiting : LocationStatus()
     data object ServicesDisabled : LocationStatus()
     data object AuthorizationDenied : LocationStatus()
@@ -65,6 +67,7 @@ fun selectLocationProviders(
  */
 class LocationStatusMachine {
     private var tracking = false
+    private var paused = false
     private var permission = LocationPermission.Denied
     private var servicesEnabled = false
     private var requestingAuthorization = false
@@ -76,6 +79,7 @@ class LocationStatusMachine {
             val currentRejection = rejection
             val currentFailure = failure
             return when {
+                paused -> LocationStatus.Paused
                 !tracking -> LocationStatus.Off
                 requestingAuthorization && permission == LocationPermission.Denied ->
                     LocationStatus.RequestingAuthorization
@@ -90,6 +94,7 @@ class LocationStatusMachine {
         }
 
     fun start(permission: LocationPermission, servicesEnabled: Boolean) {
+        paused = false
         tracking = true
         this.permission = permission
         this.servicesEnabled = servicesEnabled
@@ -98,7 +103,15 @@ class LocationStatusMachine {
         failure = null
     }
 
+    /** GPS switch is on, but acquisition is deferred by the acquisition policy. */
+    fun pause() {
+        paused = true
+        tracking = false
+        requestingAuthorization = false
+    }
+
     fun stop() {
+        paused = false
         tracking = false
         requestingAuthorization = false
         rejection = LocationQuality.Rejection.NoFix

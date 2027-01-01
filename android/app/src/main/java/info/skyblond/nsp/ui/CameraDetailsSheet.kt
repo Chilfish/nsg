@@ -345,6 +345,7 @@ private fun sendLocationBlockReasonText(reason: SendLocationBlockReason): String
     is SendLocationBlockReason.LocationNotReady -> when (val status = reason.status) {
         null, LocationStatus.Waiting -> stringResource(R.string.send_now_unavailable_no_fix)
         LocationStatus.Off -> stringResource(R.string.send_now_unavailable_location_off)
+        LocationStatus.Paused -> stringResource(R.string.send_now_unavailable_paused)
         LocationStatus.ServicesDisabled ->
             stringResource(R.string.send_now_unavailable_services_disabled)
         LocationStatus.AuthorizationDenied ->

@@ -45,6 +45,16 @@ sealed class ConnectionState {
     val isInProgress: Boolean
         get() = this is Scanning || this is Connecting || this is Reconnecting ||
             this is Discovering || this is Pairing || this is Bonding
+
+    /**
+     * A camera session is active for location acquisition when the camera is connected
+     * (Ready/Busy) or a connection attempt to a known camera is underway
+     * (Connecting/Reconnecting/Bonding). Scanning, discovering and first-time pairing are
+     * not active sessions; neither are idle/waiting/standby/error states.
+     */
+    val isCameraSessionActive: Boolean
+        get() = this is Ready || this is Busy || this is Connecting ||
+            this is Reconnecting || this is Bonding
 }
 
 /**

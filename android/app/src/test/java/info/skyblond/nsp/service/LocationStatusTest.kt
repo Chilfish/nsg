@@ -156,6 +156,59 @@ class LocationStatusTest {
     }
 
     @Test
+    fun pauseDefersAcquisitionWithoutLookingLikeOffAndResumesOnStart() {
+        val machine = started()
+        machine.onFixEvaluated(null)
+        assertEquals(LocationStatus.Ready, machine.status)
+
+        machine.pause()
+        assertEquals(LocationStatus.Paused, machine.status)
+
+        machine.start(LocationPermission.Precise, servicesEnabled = true)
+        assertEquals(LocationStatus.Waiting, machine.status)
+
+        machine.onFixEvaluated(null)
+        assertEquals(LocationStatus.Ready, machine.status)
+    }
+
+    @Test
+    fun pauseCanApplyBeforeTrackingEverStarted() {
+        val machine = LocationStatusMachine()
+        assertEquals(LocationStatus.Off, machine.status)
+
+        machine.pause()
+        assertEquals(LocationStatus.Paused, machine.status)
+
+        machine.stop()
+        assertEquals(LocationStatus.Off, machine.status)
+    }
+
+    @Test
+    fun pauseTakesPrecedenceOverEnvironmentAndFailureUntilRestarted() {
+        val machine = started(permission = LocationPermission.Denied, servicesEnabled = false)
+        machine.fail("Location failed")
+        machine.pause()
+
+        assertEquals(LocationStatus.Paused, machine.status)
+
+        machine.updateEnvironment(LocationPermission.Precise, servicesEnabled = true)
+        assertEquals(LocationStatus.Paused, machine.status)
+
+        machine.start(LocationPermission.Precise, servicesEnabled = true)
+        assertEquals(LocationStatus.Waiting, machine.status)
+    }
+
+    @Test
+    fun stopClearsPausedBackToOff() {
+        val machine = started()
+        machine.pause()
+        assertEquals(LocationStatus.Paused, machine.status)
+
+        machine.stop()
+        assertEquals(LocationStatus.Off, machine.status)
+    }
+
+    @Test
     fun permissionPrecisionComesFromFineAndCoarseGrants() {
         assertEquals(
             LocationPermission.Precise,

@@ -560,6 +560,7 @@ private enum class LocationSettingsTarget { AppSettings, LocationServices }
 @Composable
 private fun locationStatusTitle(status: LocationStatus): String = when (status) {
     LocationStatus.Off -> stringResource(R.string.home_location_off)
+    LocationStatus.Paused -> stringResource(R.string.home_location_paused)
     LocationStatus.Waiting -> stringResource(R.string.home_location_locating)
     LocationStatus.ServicesDisabled -> stringResource(R.string.home_location_services_disabled)
     LocationStatus.AuthorizationDenied -> stringResource(R.string.home_location_access_denied)
