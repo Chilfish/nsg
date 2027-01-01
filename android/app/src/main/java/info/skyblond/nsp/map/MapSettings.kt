@@ -22,6 +22,16 @@ class MapSettings(
         store.putBoolean(KEY_PREVIEW_ENABLED, enabled)
     }
 
+    /**
+     * Privacy mask for the map surfaces: covers the real map with an opaque frosted placeholder
+     * so a screenshot does not reveal the current location. Off by default.
+     */
+    fun privacyMaskEnabled(): Boolean = store.getBoolean(KEY_PRIVACY_MASK, false)
+
+    fun setPrivacyMaskEnabled(enabled: Boolean) {
+        store.putBoolean(KEY_PRIVACY_MASK, enabled)
+    }
+
     fun source(): MapSource = MapSources.byId(store.getString(KEY_SOURCE)) ?: defaultSource()
 
     fun setSource(source: MapSource) {
@@ -35,5 +45,6 @@ class MapSettings(
     companion object {
         const val KEY_PREVIEW_ENABLED = "map_preview_enabled"
         const val KEY_SOURCE = "map_source_id"
+        const val KEY_PRIVACY_MASK = "map_privacy_mask"
     }
 }

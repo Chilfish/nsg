@@ -283,6 +283,11 @@
     <string name="map_marker_description">手机位置</string>
     <string name="map_status_offline">离线</string>
     <string name="map_status_unavailable">地图数据不可用</string>
+    <string name="map_privacy_mask_hide">模糊地图位置</string>
+    <string name="map_privacy_mask_show">显示地图位置</string>
+    <string name="map_privacy_mask_chip">位置已模糊</string>
+    <string name="settings_map_privacy_title">模糊地图位置</string>
+    <string name="settings_map_privacy_body">用磨砂遮罩盖住地图，截图分享时不会泄露当前位置。也可以在地图卡片上直接切换。</string>
 
     <!-- About screen -->
     <string name="about_title">关于</string>

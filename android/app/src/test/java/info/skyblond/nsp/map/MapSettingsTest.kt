@@ -92,4 +92,18 @@ class MapSettingsTest {
         assertFalse(reloaded.previewEnabled())
         assertEquals(MapSources.AMap, reloaded.source())
     }
+
+    @Test
+    fun privacyMaskIsOffByDefaultAndPersistsBothStates() {
+        val store = FakeMapSettingsStore()
+        val settings = MapSettings(store, defaultSource = { MapSources.OpenFreeMap })
+        assertFalse(settings.privacyMaskEnabled())
+
+        settings.setPrivacyMaskEnabled(true)
+        assertTrue(store.booleans[MapSettings.KEY_PRIVACY_MASK] == true)
+        assertTrue(MapSettings(store, defaultSource = { MapSources.OpenFreeMap }).privacyMaskEnabled())
+
+        settings.setPrivacyMaskEnabled(false)
+        assertFalse(MapSettings(store, defaultSource = { MapSources.OpenFreeMap }).privacyMaskEnabled())
+    }
 }

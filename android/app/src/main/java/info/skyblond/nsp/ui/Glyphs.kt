@@ -199,6 +199,60 @@ fun ExpandGlyph(
     }
 }
 
+/** Open eye, used when the privacy mask is on and the map can be revealed again. */
+@Composable
+fun EyeGlyph(
+    modifier: Modifier = Modifier,
+    tint: Color = LocalContentColor.current,
+    strokeWidth: Dp = 1.8.dp
+) {
+    Canvas(modifier.size(20.dp)) {
+        val stroke = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val w = size.width
+        val h = size.height
+        val cx = w * 0.5f
+        val cy = h * 0.5f
+        val path = Path().apply {
+            moveTo(w * 0.06f, cy)
+            quadraticTo(cx, h * 0.10f, w * 0.94f, cy)
+            quadraticTo(cx, h * 0.90f, w * 0.06f, cy)
+        }
+        drawPath(path, color = tint, style = stroke)
+        drawCircle(color = tint, radius = w * 0.13f, center = Offset(cx, cy), style = stroke)
+    }
+}
+
+/** Eye with a diagonal slash, used to turn the map privacy mask on. */
+@Composable
+fun PrivacyGlyph(
+    modifier: Modifier = Modifier,
+    tint: Color = LocalContentColor.current,
+    strokeWidth: Dp = 1.8.dp
+) {
+    Canvas(modifier.size(20.dp)) {
+        val width = strokeWidth.toPx()
+        val stroke = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val w = size.width
+        val h = size.height
+        val cx = w * 0.5f
+        val cy = h * 0.5f
+        val path = Path().apply {
+            moveTo(w * 0.06f, cy)
+            quadraticTo(cx, h * 0.10f, w * 0.94f, cy)
+            quadraticTo(cx, h * 0.90f, w * 0.06f, cy)
+        }
+        drawPath(path, color = tint, style = stroke)
+        drawCircle(color = tint, radius = w * 0.13f, center = Offset(cx, cy), style = stroke)
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.16f, h * 0.14f),
+            end = Offset(w * 0.84f, h * 0.86f),
+            strokeWidth = width,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
 /** Bluetooth rune: the vertical stem with two angular loops. */
 @Composable
 fun BluetoothGlyph(

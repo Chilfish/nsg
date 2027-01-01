@@ -120,6 +120,7 @@ private fun ConnectedApp(viewModel: MainViewModel) {
             onLocationAccuracyChange = { viewModel.setLocationAccuracy(it) },
             onMapPreviewChange = { viewModel.setShowMapPreview(it) },
             onMapSourceChange = { viewModel.setMapSource(it) },
+            onMapPrivacyMaskChange = { viewModel.setMapPrivacyMask(it) },
             onSpoofNameChange = { viewModel.setSpoofName(it) },
             onFixedDeviceIdChange = { viewModel.setFixedDeviceId(it) },
             onAllowBackground = requestBatteryExemption,

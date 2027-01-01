@@ -89,7 +89,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 locationRefreshMode = settingsRepository.locationRefreshMode(),
                 locationAccuracy = settingsRepository.locationAccuracy(),
                 showMapPreview = settingsRepository.mapPreviewEnabled(),
-                mapSource = settingsRepository.mapSource()
+                mapSource = settingsRepository.mapSource(),
+                mapPrivacyMask = settingsRepository.mapPrivacyMaskEnabled()
             )
         }
     }
@@ -399,6 +400,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(mapSource = source) }
     }
 
+    fun setMapPrivacyMask(enabled: Boolean) {
+        settingsRepository.setMapPrivacyMaskEnabled(enabled)
+        _uiState.update { it.copy(mapPrivacyMask = enabled) }
+    }
+
     // -------------------------------------------------------------------------
     // Updates (manual only; nothing runs in the background)
     // -------------------------------------------------------------------------
@@ -445,6 +451,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val spoofName: String = "",
         val fixedDeviceId: String = "",
         val showMapPreview: Boolean = true,
-        val mapSource: MapSource = MapSources.OpenFreeMap
+        val mapSource: MapSource = MapSources.OpenFreeMap,
+        val mapPrivacyMask: Boolean = false
     )
 }

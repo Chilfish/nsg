@@ -82,6 +82,7 @@ fun HomeScreen(
     onSyncNow: () -> Unit,
     onOpenDetails: (PairedCamera) -> Unit,
     onOpenMap: () -> Unit,
+    onToggleMapPrivacyMask: () -> Unit = {},
     onAllowBackground: () -> Unit
 ) {
     Scaffold { padding ->
@@ -104,7 +105,8 @@ fun HomeScreen(
                         onDisconnect = onDisconnect,
                         onSyncNow = onSyncNow,
                         onOpenDetails = onOpenDetails,
-                        onOpenMap = onOpenMap
+                        onOpenMap = onOpenMap,
+                        onToggleMapPrivacyMask = onToggleMapPrivacyMask
                     )
                 }
             }
@@ -127,7 +129,8 @@ private fun HomeContent(
     onDisconnect: () -> Unit,
     onSyncNow: () -> Unit,
     onOpenDetails: (PairedCamera) -> Unit,
-    onOpenMap: () -> Unit
+    onOpenMap: () -> Unit,
+    onToggleMapPrivacyMask: () -> Unit
 ) {
     val cameras = uiState.savedCameras
     if (cameras.isEmpty()) {
@@ -137,6 +140,8 @@ private fun HomeContent(
                 MapPreviewCard(
                     gpsState = uiState.gpsState,
                     source = uiState.mapSource,
+                    masked = uiState.mapPrivacyMask,
+                    onToggleMask = onToggleMapPrivacyMask,
                     onExpand = onOpenMap
                 )
             }
@@ -158,6 +163,8 @@ private fun HomeContent(
                 MapPreviewCard(
                     gpsState = uiState.gpsState,
                     source = uiState.mapSource,
+                    masked = uiState.mapPrivacyMask,
+                    onToggleMask = onToggleMapPrivacyMask,
                     onExpand = onOpenMap
                 )
             }

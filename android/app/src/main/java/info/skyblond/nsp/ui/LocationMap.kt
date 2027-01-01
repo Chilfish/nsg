@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -47,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -96,6 +98,8 @@ object LocationMapTestTags {
     const val NO_LOCATION = "map_no_location"
     const val PLACEHOLDER = "map_placeholder"
     const val CONTENT = "map_content"
+    const val PRIVACY_MASK = "map_privacy_mask"
+    const val PRIVACY_TOGGLE = "map_privacy_toggle"
 }
 
 /** A live location fix from [GpsState], or null when no valid WGS-84 coordinate exists yet. */
@@ -114,6 +118,7 @@ fun LocationMap(
     followFix: Boolean,
     modifier: Modifier = Modifier,
     recenterKey: Int = 0,
+    masked: Boolean = false,
     shape: Shape = RoundedCornerShape(20.dp)
 ) {
     val rendering = resolveMapRendering()
@@ -207,6 +212,113 @@ fun LocationMap(
                     .fillMaxSize()
                     .testTag(LocationMapTestTags.PLACEHOLDER)
             )
+        }
+        AnimatedVisibility(
+            visible = masked,
+            enter = fadeIn(tween(Motion.DurationShort)),
+            exit = fadeOut(tween(Motion.DurationShort, easing = Motion.EmphasizedAccelerate)),
+            modifier = Modifier.matchParentSize()
+        ) {
+            PrivacyMaskOverlay(modifier = Modifier.fillMaxSize())
+        }
+    }
+}
+
+/**
+ * Opaque frosted cover drawn over the map when the privacy mask is on. It never renders the real
+ * map or marker, so neither the screen nor a screenshot reveals the current location.
+ */
+@Composable
+private fun PrivacyMaskOverlay(modifier: Modifier = Modifier) {
+    val background = MaterialTheme.colorScheme.surfaceContainerHighest
+    val primaryBlob = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
+    val tertiaryBlob = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.20f)
+    val road = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.18f)
+    Box(
+        modifier = modifier
+            .background(background)
+            .testTag(LocationMapTestTags.PRIVACY_MASK),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(
+            modifier = Modifier
+                .matchParentSize()
+                .blur(28.dp)
+        ) {
+            drawCircle(
+                color = primaryBlob,
+                radius = size.minDimension * 0.44f,
+                center = Offset(size.width * 0.30f, size.height * 0.38f)
+            )
+            drawCircle(
+                color = tertiaryBlob,
+                radius = size.minDimension * 0.38f,
+                center = Offset(size.width * 0.74f, size.height * 0.66f)
+            )
+            drawLine(
+                color = road,
+                start = Offset(0f, size.height * 0.64f),
+                end = Offset(size.width, size.height * 0.34f),
+                strokeWidth = 10.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = road,
+                start = Offset(size.width * 0.26f, 0f),
+                end = Offset(size.width * 0.56f, size.height),
+                strokeWidth = 8.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+        }
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PrivacyGlyph(modifier = Modifier.size(16.dp))
+                Text(
+                    text = stringResource(R.string.map_privacy_mask_chip),
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+        }
+    }
+}
+
+/** Toggle button shared by the Home card and the full-screen map. */
+@Composable
+private fun PrivacyMaskToggleButton(
+    masked: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val description = stringResource(
+        if (masked) R.string.map_privacy_mask_show else R.string.map_privacy_mask_hide
+    )
+    FilledTonalIconButton(
+        onClick = onToggle,
+        modifier = modifier.testTag(LocationMapTestTags.PRIVACY_TOGGLE),
+        colors = if (masked) {
+            IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            )
+        } else {
+            IconButtonDefaults.filledTonalIconButtonColors()
+        }
+    ) {
+        val glyphModifier = Modifier
+            .size(20.dp)
+            .semantics { contentDescription = description }
+        if (masked) {
+            EyeGlyph(modifier = glyphModifier)
+        } else {
+            PrivacyGlyph(modifier = glyphModifier)
         }
     }
 }
@@ -356,6 +468,8 @@ private fun AttributionLabel(attribution: String, modifier: Modifier = Modifier)
 fun MapPreviewCard(
     gpsState: GpsState,
     source: MapSource,
+    masked: Boolean,
+    onToggleMask: () -> Unit,
     onExpand: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -377,20 +491,24 @@ fun MapPreviewCard(
                 source = source,
                 interactive = false,
                 followFix = true,
+                masked = masked,
                 modifier = Modifier.matchParentSize()
             )
-            FilledTonalIconButton(
-                onClick = onExpand,
+            Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(12.dp)
+                    .padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                val expandDescription = stringResource(R.string.map_expand)
-                ExpandGlyph(
-                    modifier = Modifier
-                        .size(20.dp)
-                        .semantics { contentDescription = expandDescription }
-                )
+                PrivacyMaskToggleButton(masked = masked, onToggle = onToggleMask)
+                FilledTonalIconButton(onClick = onExpand) {
+                    val expandDescription = stringResource(R.string.map_expand)
+                    ExpandGlyph(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .semantics { contentDescription = expandDescription }
+                    )
+                }
             }
         }
     }
@@ -400,10 +518,12 @@ fun MapPreviewCard(
 @Composable
 fun MapScreen(
     uiState: MainViewModel.UiState,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onTogglePrivacyMask: () -> Unit = {}
 ) {
     val fix = remember(uiState.gpsState.latitude, uiState.gpsState.longitude) { gpsMapFix(uiState.gpsState) }
     var recenterKey by rememberSaveable { mutableIntStateOf(0) }
+    val masked = uiState.mapPrivacyMask
 
     Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
         Column(
@@ -446,20 +566,25 @@ fun MapScreen(
                     interactive = true,
                     followFix = false,
                     recenterKey = recenterKey,
+                    masked = masked,
                     shape = RectangleShape,
                     modifier = Modifier.fillMaxSize()
                 )
-                if (fix != null) {
-                    FilledTonalIconButton(
-                        onClick = { recenterKey++ },
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(16.dp)
-                    ) {
-                        Icon(
-                            Icons.Filled.LocationOn,
-                            contentDescription = stringResource(R.string.map_recenter)
-                        )
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.End
+                ) {
+                    PrivacyMaskToggleButton(masked = masked, onToggle = onTogglePrivacyMask)
+                    if (fix != null) {
+                        FilledTonalIconButton(onClick = { recenterKey++ }) {
+                            Icon(
+                                Icons.Filled.LocationOn,
+                                contentDescription = stringResource(R.string.map_recenter)
+                            )
+                        }
                     }
                 }
             }
