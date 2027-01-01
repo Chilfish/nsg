@@ -3,7 +3,6 @@ name: Release
 on:
   push:
     tags: ['v*']
-  workflow_dispatch:
 
 permissions:
   contents: write
@@ -20,6 +19,44 @@ jobs:
       NSG_SIGN_RELEASE: "true"
     steps:
       - uses: actions/checkout@v4
+
+      # The tag is the version source of truth: it must match versionName in the build
+      # script, and versionCode must be a positive integer. A mistyped tag fails here
+      # instead of publishing an APK whose version does not match its release.
+      - name: Validate version
+        id: version
+        run: |
+          set -euo pipefail
+          case "${GITHUB_REF_TYPE:-}" in
+            tag) ;;
+            *)
+              echo "::error::Release runs only on a vX.Y.Z tag push (got ref type '${GITHUB_REF_TYPE:-unknown}', ref '${GITHUB_REF:-}')."
+              exit 1
+              ;;
+          esac
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          if [ "$VERSION" = "$TAG" ] || [ -z "$VERSION" ]; then
+            echo "::error::Tag must look like vX.Y.Z (got $TAG)"
+            exit 1
+          fi
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::Tag must look like vX.Y.Z (got $TAG)"
+            exit 1
+          fi
+          VERSION_NAME=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' android/app/build.gradle.kts)
+          VERSION_CODE=$(sed -n 's/^ *versionCode = \([0-9]*\)/\1/p' android/app/build.gradle.kts)
+          if [ "$VERSION" != "$VERSION_NAME" ]; then
+            echo "::error::tag ($TAG) does not match versionName ($VERSION_NAME) in android/app/build.gradle.kts"
+            exit 1
+          fi
+          if ! printf '%s' "$VERSION_CODE" | grep -Eq '^[0-9]+$' || [ "$VERSION_CODE" -le 0 ]; then
+            echo "::error::versionCode must be a positive integer in android/app/build.gradle.kts (got '$VERSION_CODE')"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -53,6 +90,8 @@ jobs:
           fi
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
           chmod 600 "$KEYSTORE_PATH"
+      # The update-manifest.ts script runs on bun; ubuntu-latest does not ship it.
+      - uses: oven-sh/setup-bun@v2
       - name: Grant execute permission for gradlew
         run: chmod +x android/gradlew
       - name: Build signed release APK
@@ -90,22 +129,37 @@ jobs:
           fi
           "$APKSIGNER" verify --print-certs "$SIGNED_APK"
           "$ZIPALIGN" -c 4 "$SIGNED_APK"
-          mv "$SIGNED_APK" nsg.apk
+          mkdir -p dist
+          mv "$SIGNED_APK" dist/nsg.apk
           rm -f "$KEYSTORE_PATH"
       - name: Clean up keystore (always)
         if: always()
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/release.keystore
         run: rm -f "$KEYSTORE_PATH"
-      - name: Upload APK artifact (manual runs)
-        if: "!startsWith(github.ref, 'refs/tags/')"
-        uses: actions/upload-artifact@v4
-        with:
-          name: nsg-apk
-          path: nsg.apk
-      - name: Publish to GitHub Releases
-        if: startsWith(github.ref, 'refs/tags/')
+      # The manifest is what the app's manual update check reads; it is generated from the
+      # signed APK in the same job so url, size and sha256 cannot drift from the artifact.
+      - name: Generate update manifest
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          bun scripts/release/manifest.ts \
+            --version "$VERSION" \
+            --code "$VERSION_CODE" \
+            --apk dist/nsg.apk \
+            --out dist/update-manifest.json
+          cat dist/update-manifest.json
+      # Draft only: the release notes and the final publish are done by hand with gh CLI
+      # after the build, so a tag never publishes unreviewed notes.
+      - name: Create draft GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: nsg.apk
-          generate_release_notes: true
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          draft: true
+          prerelease: false
+          files: |
+            dist/nsg.apk
+            dist/update-manifest.json
