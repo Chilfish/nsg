@@ -598,8 +598,9 @@ private fun locationRejectionMessage(rejection: LocationQuality.Rejection): Stri
     LocationQuality.Rejection.NoFix -> stringResource(R.string.location_rejection_no_fix)
     LocationQuality.Rejection.InvalidCoordinates -> stringResource(R.string.location_rejection_invalid)
     LocationQuality.Rejection.Stale -> stringResource(R.string.location_rejection_stale)
-    LocationQuality.Rejection.AccuracyTooLow ->
-        stringResource(R.string.location_rejection_accuracy, LocationQuality.MAX_ACCURACY_METERS.toInt())
+    is LocationQuality.Rejection.AccuracyTooLow ->
+        stringResource(R.string.location_rejection_accuracy, rejection.maximumMeters)
+    LocationQuality.Rejection.Altitude -> stringResource(R.string.location_rejection_altitude)
 }
 
 @Composable
@@ -608,8 +609,10 @@ private fun manualSendRejectionText(rejection: LocationQuality.Rejection): Strin
         stringResource(R.string.gps_send_refused_no_fix)
     LocationQuality.Rejection.Stale ->
         stringResource(R.string.gps_send_refused_stale)
-    LocationQuality.Rejection.AccuracyTooLow ->
-        stringResource(R.string.gps_send_refused_accuracy, LocationQuality.MAX_ACCURACY_METERS.toInt())
+    is LocationQuality.Rejection.AccuracyTooLow ->
+        stringResource(R.string.gps_send_refused_accuracy, rejection.maximumMeters)
+    LocationQuality.Rejection.Altitude ->
+        stringResource(R.string.gps_send_refused_altitude)
 }
 
 @Composable

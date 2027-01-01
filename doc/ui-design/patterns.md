@@ -95,7 +95,7 @@ One `SettingsSection(title)` per card: `titleSmall` + `onSurfaceVariant`, then a
 | Section | Content |
 | --- | --- |
 | Cameras | `SavedCameraCard` list (inside the card, not separate cards) + `InCardActionRow` list |
-| Connection & sync | `SettingSwitchRow` Auto connect, `SettingSwitchRow` Set camera clock, `SettingSwitchRow` Use GPS, `LocationRefreshSetting` |
+| Connection & sync | `SettingSwitchRow` Auto connect, `SettingSwitchRow` Set camera clock, `SettingSwitchRow` Use GPS, `LocationRefreshSetting`, `LocationAccuracySetting` |
 | Background (`Background`) | `SettingStatusRow` Let the app run in the background (`CheckCircle`), Location access (`LocationOn`), Notifications (`Notifications`) |
 | Advanced (no section title; its own card) | `SettingSwitchRow` "Advanced Settings" (`Build`) opens `AnimatedVisibility` with two `OutlinedTextField`s (controller name, controller ID) and a nested collapsible event log (`AutoMirrored.Filled.List`, 36dp `secondaryContainer` badge + `Switch`) |
 | About | Centered `settings_about_body` / `settings_about_text` |

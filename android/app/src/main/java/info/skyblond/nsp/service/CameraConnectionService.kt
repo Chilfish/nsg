@@ -580,10 +580,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
                 return@launch
             }
             val location = lastLocation
-            val rejection = LocationQuality.rejection(
-                location?.toQualityFix(),
-                System.currentTimeMillis()
-            )
+            val rejection = evaluateLocationQuality(location)
             if (location == null || rejection != null) {
                 refuseManualSend(rejection ?: LocationQuality.Rejection.NoFix)
                 return@launch
@@ -660,6 +657,15 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         if (state.value.isConnected) startKeepAlive()
     }
 
+    /** Re-evaluate the latest fix when the user changes the accuracy threshold. */
+    fun onLocationAccuracyChanged() {
+        val location = lastLocation ?: return
+        val rejection = evaluateLocationQuality(location)
+        locationStatusMachine.onFixEvaluated(rejection)
+        publishGpsState()
+        if (rejection == null) maybeSendGeo(location)
+    }
+
     // -------------------------------------------------------------------------
     // Session helpers
     // -------------------------------------------------------------------------
@@ -668,7 +674,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         val sync = settingsRepository.syncClockEnabled()
         if (fromSessionReady && !sync) return
         val location = lastLocation
-        val rejection = LocationQuality.rejection(location?.toQualityFix(), System.currentTimeMillis())
+        val rejection = evaluateLocationQuality(location)
         pairingSession.writeTime()
         milestone(ActivityKind.Clock, getString(R.string.milestone_clock_synced))
         if (!GpsPolicy.shouldAcquireLocation(settingsRepository.gpsEnabled())) {
@@ -677,9 +683,14 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         }
         if (location != null && rejection == null) {
             sendGeo(location, forceMilestone = true)
-        } else if (rejection != null && !fromSessionReady) {
-            // The manual "Sync clock & location" still synced the clock; explain why location was skipped.
-            refuseManualSend(rejection)
+        } else {
+            val reason = rejection ?: LocationQuality.Rejection.NoFix
+            if (fromSessionReady) {
+                reportAutomaticRejection(reason)
+            } else {
+                // The manual "Sync clock & location" still synced the clock; explain why location was skipped.
+                refuseManualSend(reason)
+            }
         }
     }
 
@@ -796,7 +807,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
     private fun handleLocation(location: Location) {
         lastLocation = location
         val now = System.currentTimeMillis()
-        val rejection = LocationQuality.rejection(location.toQualityFix(), now)
+        val rejection = evaluateLocationQuality(location, now)
         locationStatusMachine.onFixEvaluated(rejection)
         _gpsState.update {
             it.copy(
@@ -809,14 +820,19 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
                 manualSendRejection = if (it.manualSendRejection == null) null else rejection
             )
         }
-        maybeSendGeo(location)
+        if (rejection == null) maybeSendGeo(location)
     }
 
     private fun maybeSendGeo(location: Location) {
         if (!GpsPolicy.canSendGeo(settingsRepository.gpsEnabled(), state.value)) return
         if (geoTransfer.isPaused || geoTransfer.isSending) return
-        val mode = settingsRepository.locationRefreshMode()
         val now = System.currentTimeMillis()
+        val rejection = evaluateLocationQuality(location, now)
+        if (rejection != null) {
+            reportAutomaticRejection(rejection)
+            return
+        }
+        val mode = settingsRepository.locationRefreshMode()
         val last = geoTransfer.lastSentLocation
         val lastSentTime = geoTransfer.lastSentTime ?: 0L
         val distance = if (last != null) distanceMeters(last, location) else Float.MAX_VALUE
@@ -827,6 +843,11 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
 
     private fun sendGeo(location: Location, forceMilestone: Boolean = false): Boolean {
         if (!GpsPolicy.canSendGeo(settingsRepository.gpsEnabled(), state.value)) return false
+        val rejection = evaluateLocationQuality(location)
+        if (rejection != null) {
+            reportAutomaticRejection(rejection)
+            return false
+        }
         val token = geoTransfer.beginSend(GeoFix(location.latitude, location.longitude)) ?: return false
         pendingMilestone = forceMilestone || !locationMilestoneSentForConnection
         val payload = GeoPayloadGenerator.build(
@@ -881,10 +902,28 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
     private fun Location.toQualityFix(): LocationQuality.Fix = LocationQuality.Fix(
         latitude = latitude,
         longitude = longitude,
-        altitude = altitude,
-        accuracyMeters = accuracy,
+        // Android fixes without a vertical solution report hasAltitude/hasVerticalAccuracy false;
+        // treat those as invalid so they are rejected like iOS's negative verticalAccuracy.
+        altitudeMeters = if (hasAltitude()) altitude else null,
+        horizontalAccuracyMeters = accuracy,
+        verticalAccuracyMeters = if (hasVerticalAccuracy()) verticalAccuracyMeters else null,
         timestampMs = time
     )
+
+    private fun evaluateLocationQuality(
+        location: Location?,
+        nowMs: Long = System.currentTimeMillis()
+    ): LocationQuality.Rejection? = LocationQuality.rejection(
+        location?.toQualityFix(),
+        nowMs,
+        settingsRepository.locationAccuracy().meters
+    )
+
+    /** Record an automatic quality rejection in the status only; automatic skips are not error events. */
+    private fun reportAutomaticRejection(rejection: LocationQuality.Rejection) {
+        locationStatusMachine.onFixEvaluated(rejection)
+        publishGpsState()
+    }
 
     private fun refuseManualSend(rejection: LocationQuality.Rejection) {
         locationStatusMachine.onFixEvaluated(rejection)
@@ -899,8 +938,10 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
                 getString(R.string.gps_send_refused_no_fix)
             LocationQuality.Rejection.Stale ->
                 getString(R.string.gps_send_refused_stale)
-            LocationQuality.Rejection.AccuracyTooLow ->
-                getString(R.string.gps_send_refused_accuracy, LocationQuality.MAX_ACCURACY_METERS.toInt())
+            is LocationQuality.Rejection.AccuracyTooLow ->
+                getString(R.string.gps_send_refused_accuracy, rejection.maximumMeters)
+            LocationQuality.Rejection.Altitude ->
+                getString(R.string.gps_send_refused_altitude)
         }
         logEvent(message)
     }
@@ -988,11 +1029,13 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         }
 
         val mode = settingsRepository.locationRefreshMode()
+        val maximumAccuracyMeters = settingsRepository.locationAccuracy().meters
         val gpsInterval = mode.gpsIntervalMs
         val networkInterval = maxOf(mode.gpsIntervalMs, 15_000L)
         publishGpsState()
         try {
-            lastLocation = listOf(
+            val now = System.currentTimeMillis()
+            val cachedCandidates = listOf(
                 lastLocation,
                 if (providers.requestNetwork) {
                     lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
@@ -1000,17 +1043,26 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
                 if (providers.requestGps) {
                     lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
                 } else null
-            )
-                .filterNotNull()
-                .filter { System.currentTimeMillis() - it.time < CACHED_LOCATION_TTL_MS }
-                .minByOrNull { it.accuracy }
-            lastLocation?.let { cached ->
+            ).filterNotNull()
+            // Cached fixes follow the same quality policy as live fixes, including the 30 s age limit.
+            lastLocation = LocationQuality.selectBestUsable(
+                cachedCandidates,
+                now,
+                maximumAccuracyMeters
+            ) { it.toQualityFix() }
+            val selected = lastLocation
+            if (selected != null) {
+                locationStatusMachine.onFixEvaluated(null)
+            } else if (cachedCandidates.isNotEmpty()) {
+                val best = cachedCandidates.minByOrNull { it.accuracy } ?: cachedCandidates.first()
                 locationStatusMachine.onFixEvaluated(
-                    LocationQuality.rejection(cached.toQualityFix(), System.currentTimeMillis())
+                    LocationQuality.rejection(best.toQualityFix(), now, maximumAccuracyMeters)
                 )
-                publishGpsState()
+            } else {
+                locationStatusMachine.onFixEvaluated(LocationQuality.Rejection.NoFix)
             }
-            if (sendCached) lastLocation?.let(::sendGeo)
+            publishGpsState()
+            if (sendCached) selected?.let(::sendGeo)
 
             val executor = ContextCompat.getMainExecutor(this)
             @Suppress("DEPRECATION")
@@ -1303,7 +1355,6 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
 
     companion object {
         const val ACTION_KEEP_ALIVE = "info.skyblond.nsp.KEEP_ALIVE"
-        private const val CACHED_LOCATION_TTL_MS = 2 * 60_000L
         private const val GEO_WRITE_TIMEOUT_MS = 10_000L
         private const val SLEEP_GRACE_MS = 2_000L
         private const val WAKE_ACTIVE_WINDOW_MS = 5 * 60_000L

@@ -85,6 +85,7 @@ class NikonAppFlowTest {
         onAutoConnectChange = { calls += "autoConnect:$it" },
         onSyncClockChange = { calls += "syncClock:$it" },
         onGpsEnabledChange = { calls += "gpsEnabled:$it" },
+        onLocationAccuracyChange = { calls += "locationAccuracy:${it.meters}" },
         onSpoofNameChange = {
             lastSpoofName = it
             calls += "spoofName:$it"
@@ -412,6 +413,24 @@ class NikonAppFlowTest {
         rule.onNodeWithText(text(R.string.cameras_forget_confirm)).performClick()
         rule.waitForIdle()
         assert("delete:${camera.name}" in calls)
+    }
+
+    @Test
+    fun settings_locationAccuracySelectsThreshold() {
+        setApp(
+            MainViewModel.UiState(
+                serviceBound = true,
+                savedCameras = listOf(camera),
+                defaultCameraName = camera.name
+            )
+        )
+
+        rule.onNodeWithContentDescription(text(R.string.home_settings)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.settings_location_accuracy_title)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.settings_location_accuracy_50)).performClick()
+        rule.waitForIdle()
+        assert("locationAccuracy:50" in calls)
     }
 
     @Test

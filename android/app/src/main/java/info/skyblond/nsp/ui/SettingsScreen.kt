@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
@@ -83,6 +84,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import info.skyblond.nsp.BuildConfig
 import info.skyblond.nsp.R
+import info.skyblond.nsp.data.LocationAccuracy
 import info.skyblond.nsp.data.LocationRefreshMode
 import info.skyblond.nsp.data.PairedCamera
 import info.skyblond.nsp.data.PairingDataSelection
@@ -108,6 +110,7 @@ fun SettingsScreen(
     onSyncClockChange: (Boolean) -> Unit,
     onGpsEnabledChange: (Boolean) -> Unit,
     onLocationRefreshChange: (LocationRefreshMode) -> Unit,
+    onLocationAccuracyChange: (LocationAccuracy) -> Unit,
     onSpoofNameChange: (String) -> Unit,
     onFixedDeviceIdChange: (String) -> Unit,
     onAllowBackground: () -> Unit,
@@ -221,6 +224,10 @@ fun SettingsScreen(
                 LocationRefreshSetting(
                     mode = uiState.locationRefreshMode,
                     onChange = onLocationRefreshChange
+                )
+                LocationAccuracySetting(
+                    accuracy = uiState.locationAccuracy,
+                    onChange = onLocationAccuracyChange
                 )
             }
 
@@ -940,6 +947,76 @@ private fun LocationRefreshMode.descriptionRes(): Int = when (this) {
     LocationRefreshMode.POWER_SAVER -> R.string.settings_location_refresh_power_saver_desc
     LocationRefreshMode.BALANCED -> R.string.settings_location_refresh_balanced_desc
     LocationRefreshMode.REALTIME -> R.string.settings_location_refresh_realtime_desc
+}
+
+@Composable
+private fun LocationAccuracySetting(
+    accuracy: LocationAccuracy,
+    onChange: (LocationAccuracy) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            GlyphBadge(
+                size = 36.dp,
+                shape = RoundedCornerShape(14.dp),
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.Send,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Text(
+                text = stringResource(R.string.settings_location_accuracy_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            LocationAccuracy.entries.forEachIndexed { index, option ->
+                SegmentedButton(
+                    selected = accuracy == option,
+                    onClick = { onChange(option) },
+                    shape = SegmentedButtonDefaults.itemShape(
+                        index = index,
+                        count = LocationAccuracy.entries.size
+                    ),
+                    colors = SegmentedButtonDefaults.colors(
+                        activeContainerColor = MaterialTheme.colorScheme.primary,
+                        activeContentColor = MaterialTheme.colorScheme.onPrimary,
+                        activeBorderColor = Color.Transparent,
+                        inactiveContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        inactiveBorderColor = Color.Transparent
+                    ),
+                    icon = {},
+                    label = { Text(stringResource(option.labelRes())) }
+                )
+            }
+        }
+        Text(
+            text = stringResource(R.string.settings_location_accuracy_desc, accuracy.meters),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+internal fun LocationAccuracy.labelRes(): Int = when (this) {
+    LocationAccuracy.TEN -> R.string.settings_location_accuracy_10
+    LocationAccuracy.TWENTY -> R.string.settings_location_accuracy_20
+    LocationAccuracy.FIFTY -> R.string.settings_location_accuracy_50
+    LocationAccuracy.HUNDRED -> R.string.settings_location_accuracy_100
 }
 
 @Composable

@@ -115,6 +115,7 @@ private fun ConnectedApp(viewModel: MainViewModel) {
             onSyncClockChange = { viewModel.setSyncClock(it) },
             onGpsEnabledChange = { viewModel.setGpsEnabled(it) },
             onLocationRefreshChange = { viewModel.setLocationRefreshMode(it) },
+            onLocationAccuracyChange = { viewModel.setLocationAccuracy(it) },
             onSpoofNameChange = { viewModel.setSpoofName(it) },
             onFixedDeviceIdChange = { viewModel.setFixedDeviceId(it) },
             onAllowBackground = requestBatteryExemption,
