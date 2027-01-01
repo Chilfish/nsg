@@ -284,6 +284,11 @@
     <string name="map_marker_description">Phone location</string>
     <string name="map_status_offline">Offline</string>
     <string name="map_status_unavailable">Map data unavailable</string>
+    <string name="map_privacy_mask_hide">Blur map location</string>
+    <string name="map_privacy_mask_show">Show map location</string>
+    <string name="map_privacy_mask_chip">Location blurred</string>
+    <string name="settings_map_privacy_title">Blur map location</string>
+    <string name="settings_map_privacy_body">Covers the map with a frosted mask so screenshots do not reveal where you are. You can also toggle it from the map card.</string>
 
     <!-- About screen -->
     <string name="about_title">About</string>

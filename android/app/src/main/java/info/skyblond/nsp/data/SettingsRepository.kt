@@ -228,6 +228,13 @@ class SettingsRepository(context: Context) {
         mapSettings.setSource(source)
     }
 
+    /** Whether map surfaces are covered by the privacy mask for screenshot sharing. */
+    fun mapPrivacyMaskEnabled(): Boolean = mapSettings.privacyMaskEnabled()
+
+    fun setMapPrivacyMaskEnabled(enabled: Boolean) {
+        mapSettings.setPrivacyMaskEnabled(enabled)
+    }
+
     /** Last manual update check result, stored opaquely by UpdateCenter. */
     fun lastUpdateCheck(): String? = prefs.getString(KEY_UPDATE_LAST_CHECK, null)
 

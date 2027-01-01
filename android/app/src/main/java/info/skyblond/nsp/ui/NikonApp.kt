@@ -58,6 +58,7 @@ class AppActions(
     val onLocationAccuracyChange: (LocationAccuracy) -> Unit = {},
     val onMapPreviewChange: (Boolean) -> Unit = {},
     val onMapSourceChange: (MapSource) -> Unit = {},
+    val onMapPrivacyMaskChange: (Boolean) -> Unit = {},
     val onSpoofNameChange: (String) -> Unit = {},
     val onFixedDeviceIdChange: (String) -> Unit = {},
     val onAllowBackground: () -> Unit = {},
@@ -179,6 +180,9 @@ fun NikonApp(
                         forward = true
                         screen = AppScreen.Map
                     },
+                    onToggleMapPrivacyMask = {
+                        actions.onMapPrivacyMaskChange(!uiState.mapPrivacyMask)
+                    },
                     onAllowBackground = actions.onAllowBackground
                 )
 
@@ -227,6 +231,7 @@ fun NikonApp(
                     onLocationAccuracyChange = actions.onLocationAccuracyChange,
                     onMapPreviewChange = actions.onMapPreviewChange,
                     onMapSourceChange = actions.onMapSourceChange,
+                    onMapPrivacyMaskChange = actions.onMapPrivacyMaskChange,
                     onSpoofNameChange = actions.onSpoofNameChange,
                     onFixedDeviceIdChange = actions.onFixedDeviceIdChange,
                     onAllowBackground = actions.onAllowBackground,
@@ -263,6 +268,9 @@ fun NikonApp(
                     onBack = {
                         forward = false
                         screen = AppScreen.Home
+                    },
+                    onTogglePrivacyMask = {
+                        actions.onMapPrivacyMaskChange(!uiState.mapPrivacyMask)
                     }
                 )
             }

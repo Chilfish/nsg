@@ -204,8 +204,10 @@ internal fun LocationPage(
 internal fun MapPage(
     showMapPreview: Boolean,
     source: MapSource,
+    privacyMask: Boolean,
     onMapPreviewChange: (Boolean) -> Unit,
-    onMapSourceChange: (MapSource) -> Unit
+    onMapSourceChange: (MapSource) -> Unit,
+    onMapPrivacyMaskChange: (Boolean) -> Unit
 ) {
     SettingsCard {
         SettingSwitchRow(
@@ -215,6 +217,14 @@ internal fun MapPage(
             onCheckedChange = onMapPreviewChange
         ) {
             Icon(Icons.Filled.Place, contentDescription = null, modifier = Modifier.size(18.dp))
+        }
+        SettingSwitchRow(
+            title = stringResource(R.string.settings_map_privacy_title),
+            body = stringResource(R.string.settings_map_privacy_body),
+            checked = privacyMask,
+            onCheckedChange = onMapPrivacyMaskChange
+        ) {
+            PrivacyGlyph(modifier = Modifier.size(18.dp))
         }
         MapSourceSetting(
             source = source,

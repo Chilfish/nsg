@@ -82,6 +82,7 @@ fun SettingsScreen(
     onLocationAccuracyChange: (LocationAccuracy) -> Unit,
     onMapPreviewChange: (Boolean) -> Unit,
     onMapSourceChange: (MapSource) -> Unit,
+    onMapPrivacyMaskChange: (Boolean) -> Unit = {},
     onSpoofNameChange: (String) -> Unit,
     onFixedDeviceIdChange: (String) -> Unit,
     onAllowBackground: () -> Unit,
@@ -170,8 +171,10 @@ fun SettingsScreen(
                     SettingsPage.Map -> MapPage(
                         showMapPreview = uiState.showMapPreview,
                         source = uiState.mapSource,
+                        privacyMask = uiState.mapPrivacyMask,
                         onMapPreviewChange = onMapPreviewChange,
-                        onMapSourceChange = onMapSourceChange
+                        onMapSourceChange = onMapSourceChange,
+                        onMapPrivacyMaskChange = onMapPrivacyMaskChange
                     )
 
                     SettingsPage.BackgroundPermissions -> BackgroundPermissionsPage(

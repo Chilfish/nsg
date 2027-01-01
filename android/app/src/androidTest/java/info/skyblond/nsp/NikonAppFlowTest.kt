@@ -48,6 +48,7 @@ import info.skyblond.nsp.update.UpdateAsset
 import info.skyblond.nsp.update.UpdateManifest
 import info.skyblond.nsp.update.UpdateSnapshot
 import info.skyblond.nsp.update.UpdateUiState
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -105,6 +106,7 @@ class NikonAppFlowTest {
         onLocationAccuracyChange = { calls += "locationAccuracy:${it.meters}" },
         onMapPreviewChange = { calls += "mapPreview:$it" },
         onMapSourceChange = { calls += "mapSource:${it.id}" },
+        onMapPrivacyMaskChange = { calls += "mapPrivacy:$it" },
         onSpoofNameChange = {
             lastSpoofName = it
             calls += "spoofName:$it"
@@ -1211,6 +1213,44 @@ class NikonAppFlowTest {
         // Predictive/system back from the map returns home.
         pressBack()
         rule.onNodeWithText(text(R.string.app_name)).assertIsDisplayed()
+    }
+
+    @Test
+    fun home_mapPrivacyMaskCoversMapAndTogglesFromCardAndMapPage() {
+        setApp(
+            MainViewModel.UiState(
+                serviceBound = true,
+                initialLoadComplete = true,
+                gpsState = GpsState(
+                    status = LocationStatus.Ready,
+                    latitude = 39.9,
+                    longitude = 116.4,
+                    accuracyMeters = 8f
+                )
+            )
+        )
+
+        // Mask is off by default: no overlay, the map is visible.
+        rule.onNodeWithTag(LocationMapTestTags.PRIVACY_MASK).assertDoesNotExist()
+        rule.onNodeWithContentDescription(text(R.string.map_privacy_mask_hide)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithContentDescription(text(R.string.map_privacy_mask_hide)).performClick()
+        rule.waitForIdle()
+        assertEquals("mapPrivacy:true", calls.last())
+
+        // Turning the mask on covers the map with the frosted overlay.
+        update { it.copy(mapPrivacyMask = true) }
+        rule.onNodeWithTag(LocationMapTestTags.PRIVACY_MASK).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.map_privacy_mask_chip)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(text(R.string.map_privacy_mask_show)).assertIsDisplayed()
+
+        // The toggle also works on the expanded map page.
+        rule.onNodeWithContentDescription(text(R.string.map_expand)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.map_title)).assertIsDisplayed()
+        rule.onNodeWithTag(LocationMapTestTags.PRIVACY_MASK).assertIsDisplayed()
+        rule.onNodeWithContentDescription(text(R.string.map_privacy_mask_show)).performClick()
+        rule.waitForIdle()
+        assertEquals("mapPrivacy:false", calls.last())
     }
 
     @Test

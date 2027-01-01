@@ -65,6 +65,7 @@ private fun previewState(
     gpsEnabled: Boolean = true,
     mapSource: MapSource = MapSources.OpenFreeMap,
     showMapPreview: Boolean = true,
+    mapPrivacyMask: Boolean = false,
     initialLoadComplete: Boolean = true
 ) = MainViewModel.UiState(
     serviceBound = true,
@@ -82,7 +83,8 @@ private fun previewState(
     fixedDeviceId = fixedDeviceId,
     gpsEnabled = gpsEnabled,
     mapSource = mapSource,
-    showMapPreview = showMapPreview
+    showMapPreview = showMapPreview,
+    mapPrivacyMask = mapPrivacyMask
 )
 
 @Composable
@@ -356,6 +358,19 @@ private fun ScreenshotHomeMapLoading() {
     )
 }
 
+@Preview(name = "Home – map privacy mask", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotHomeMapPrivacyMask() {
+    PreviewApp(
+        previewState(
+            connectionState = ConnectionState.Ready,
+            gps = previewGps,
+            mapPrivacyMask = true
+        )
+    )
+}
+
 // ---------------------------------------------------------------------------
 // Map
 // ---------------------------------------------------------------------------
@@ -404,6 +419,19 @@ private fun ScreenshotMapLoading() {
     PreviewMapPage(
         previewState(connectionState = ConnectionState.Ready, gps = previewGps),
         revealOverride = false
+    )
+}
+
+@Preview(name = "Map – privacy mask", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotMapPrivacyMask() {
+    PreviewMapPage(
+        previewState(
+            connectionState = ConnectionState.Ready,
+            gps = previewGps,
+            mapPrivacyMask = true
+        )
     )
 }
 
