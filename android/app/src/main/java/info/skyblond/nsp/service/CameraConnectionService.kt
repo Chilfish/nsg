@@ -839,6 +839,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
             it.copy(
                 lastSentTime = geoTransfer.lastSentTime,
                 transferState = geoTransfer.transferState,
+                sentCount = geoTransfer.sentCount,
                 manualSendRejection = if (clearManualRejection) null else it.manualSendRejection
             )
         }
