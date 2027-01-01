@@ -24,7 +24,7 @@ This app is part of [Chilfish's fork](https://github.com/Chilfish/nsg) of [hurui
 
 ## Compatibility
 
-Latest release: 1.2.0. Version history: [CHANGELOG.md](../CHANGELOG.md).
+Latest release: 1.2.1. Version history: [CHANGELOG.md](../CHANGELOG.md).
 
 Tested with a Nikon Z7 II and Z30. It should work with any Z camera that supports SnapBridge smart-device mode over Bluetooth; only Bluetooth mode is implemented. Phones tested: Huawei Mate 40 Pro, Huawei MatePad Pro 10.8 and an Android 17 (API 37) device. Minimum Android 13 (API 33), target Android 17 (API 37).
 

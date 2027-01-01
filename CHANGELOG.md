@@ -6,9 +6,17 @@ in Chinese and English. Format follows [Keep a Changelog](https://keepachangelog
 
 ## Unreleased
 
+## 1.2.1 - 2027-01-02
+
+### Added
+
+- In-app release notes dialog. The About update card shows a two-line teaser; tapping it opens an overlay with rendered Markdown, a 中文 / English switch, download, cancel and install actions, the APK download link and a link to the GitHub release.
+- Skipped-version release notes. When the app is several versions behind, the update check fetches the manifests of skipped releases between the installed and latest version; the dialog lists their notes newest first and skips missing or note-less manifests.
+
 ### Changed
 
 - Release builds enable R8 optimization, use MapLibre's OpenGL ES backend and include only `arm64-v8a` and `armeabi-v7a`, reducing the APK from 122 MB to 23 MB. Debug builds keep all ABIs for emulators.
+- The release manifest generator writes `previousVersions` from `CHANGELOG.md` version headings so the app can find skipped releases.
 
 ## 1.2.0 - 2027-01-02
 
@@ -72,3 +80,4 @@ First release published from `Chilfish/nsg` with the signed APK and `update-mani
 
 [1.1.0]: https://github.com/Chilfish/nsg/compare/v1.0.2...v1.1.0
 [1.2.0]: https://github.com/Chilfish/nsg/compare/v1.1.0...v1.2.0
+[1.2.1]: https://github.com/Chilfish/nsg/compare/v1.2.0...v1.2.1
