@@ -328,6 +328,12 @@
     <string name="about_update_download_failed">下载失败：%1$s</string>
     <string name="about_update_no_notes">打开发布页查看更新内容。</string>
     <string name="about_update_release_notes">查看更新说明</string>
+    <string name="about_release_notes_title">更新内容</string>
+    <string name="about_release_notes_view_on_github">在 GitHub 查看</string>
+    <string name="about_release_notes_upgrade">%1$s → %2$s</string>
+    <string name="about_release_notes_apk_link">APK 下载地址</string>
+    <string name="about_release_notes_language_chinese">中文</string>
+    <string name="about_release_notes_language_english">English</string>
 
     <!-- Camera details sheet -->
     <string name="details_title">相机详情</string>

@@ -23,6 +23,7 @@ interface Args {
   code: number;
   apk: string;
   notesFile: string | null;
+  changelog: string | null;
   repo: string;
   out: string;
 }
@@ -55,10 +56,44 @@ function parseArgs(argv: string[]): Args {
   if (!existsSync(apkPath)) fail(`APK not found: ${apkPath}`);
   const notesFile = values["notes-file"] ? resolve(values["notes-file"]) : null;
   if (notesFile && !existsSync(notesFile)) fail(`notes file not found: ${notesFile}`);
+  const changelog = values.changelog ? resolve(values.changelog) : resolve("CHANGELOG.md");
+  if (values.changelog && !existsSync(changelog)) fail(`changelog not found: ${changelog}`);
   const out = resolve(values.out ?? "dist/update-manifest.json");
   if (!existsSync(dirname(out))) fail(`output directory does not exist: ${dirname(out)}`);
   const repo = values.repo ?? "Chilfish/nsg";
-  return { version, code, apk: apkPath, notesFile, repo, out };
+  return { version, code, apk: apkPath, notesFile, changelog: existsSync(changelog) ? changelog : null, repo, out };
+}
+
+/** SemVer-ish precedence: numeric core first, then prerelease (release > prerelease). */
+function compareSemver(a: string, b: string): number {
+  const parse = (value: string) => {
+    const hyphen = value.indexOf("-");
+    const core = (hyphen >= 0 ? value.slice(0, hyphen) : value).split(".").map(Number);
+    return { core, pre: hyphen >= 0 ? value.slice(hyphen + 1) : null };
+  };
+  const x = parse(a);
+  const y = parse(b);
+  for (let i = 0; i < Math.max(x.core.length, y.core.length); i++) {
+    const diff = (x.core[i] ?? 0) - (y.core[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  if (x.pre === y.pre) return 0;
+  if (x.pre === null) return 1;
+  if (y.pre === null) return -1;
+  return x.pre.localeCompare(y.pre);
+}
+
+/**
+ * Versions listed in the changelog before `version`, newest first. The app uses these to fetch
+ * each skipped release's manifest and merge its notes into the update dialog.
+ */
+function previousVersionsFromChangelog(changelogPath: string | null, version: string): string[] {
+  if (!changelogPath) return [];
+  const text = readFileSync(changelogPath, "utf8");
+  const versions = [...text.matchAll(/^##\s+v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\b/gm)]
+    .map((match) => match[1])
+    .filter((candidate) => compareSemver(candidate, version) < 0);
+  return [...new Set(versions)].sort((a, b) => compareSemver(b, a));
 }
 
 function sha256(path: string): string {
@@ -98,6 +133,7 @@ export function buildManifest(args: Args) {
     tag: `v${args.version}`,
     publishedAt: new Date().toISOString(),
     notes,
+    previousVersions: previousVersionsFromChangelog(args.changelog, args.version),
     apk: {
       name: apkName,
       url: `https://github.com/${args.repo}/releases/download/v${args.version}/${apkName}`,

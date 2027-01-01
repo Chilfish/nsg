@@ -41,8 +41,13 @@ AnimatedContent(
   scales to 0.92 and fades to 0.8 alpha; on commit the screen changes, on cancel the gesture resets.
 - On the Settings route the same handler checks `settingsPage`: a subpage pops to the root hub
   first, and a second back leaves Settings for Home.
-- The handler lives in `NikonApp` only; screens never register their own back handlers.
+- The handler lives in `NikonApp` for screen navigation; the release-notes overlay is the one
+  exception: while visible it registers its own `PredictiveBackHandler` (later in composition, so
+  it wins) to scale the card and fade the scrim with the gesture before dismissing, and unregisters
+  when hidden. Other screens never register their own back handlers.
 - The `ModalBottomSheet` handles its own dismiss gesture.
+- Overlays that need predictive back are drawn inside the activity window (`ReleaseNotesOverlay`)
+  rather than a platform `Dialog`, whose back callback has no gesture-progress animation.
 
 ## 3. Insets and system UI
 

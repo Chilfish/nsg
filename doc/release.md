@@ -90,15 +90,26 @@ The `sha256` stays the same as long as the APK is unchanged.
 
 - `About → Updates → Check` fetches `https://github.com/Chilfish/nsg/releases/latest/download/update-manifest.json`
   (no GitHub API, so no rate limit). Nothing runs automatically.
-- If `versionName` is newer (semver) than `BuildConfig.VERSION_NAME`, the release notes and a
-  **Download** button appear; the APK goes through `DownloadManager` into
+- If `versionName` is newer (semver) than `BuildConfig.VERSION_NAME`, a release-notes teaser and
+  a **Download** button appear. Tapping the teaser opens an in-window dialog (predictive back,
+  pinned header/footer, scrollable Markdown body) that renders the notes (headings, lists,
+  bold/italic/code, links) and keeps the same **Download / Cancel / Install update** action plus
+  the full APK URL as a fallback. The APK goes through `DownloadManager` into
   `Android/data/info.skyblond.nsp/files/Download/updates/`, is checked against `sha256`, then
   **Install update** opens the system installer (the user grants "install unknown apps" once).
+- Bilingual notes (Chinese bullets then English bullets) are split by script and shown behind a
+  `中文 / English` switch, defaulting to the system language; a version that only has one language
+  falls back to it.
+- When the app is several versions behind, the manifest's `previousVersions` (written from the
+  version headings in `CHANGELOG.md`) lets the checker fetch each skipped release's published
+  `update-manifest.json` and merge its notes. The dialog lists versions newest first, labelled
+  with a pill on older sections. A missing or note-less older manifest is skipped silently.
 - The last check result is cached locally; a failed re-check keeps the previous result and shows
   the error next to it.
 - Do not rename manifest fields: `versionName`, `versionCode`, `tag`, `publishedAt`, `notes`,
-  `apk { name, url, size, sha256 }`. `tag` must equal `v<versionName>` and `url` must be HTTPS;
-  the app rejects manifests that break either rule.
+  `apk { name, url, size, sha256 }`. Optional additive fields: `previousVersions` (semver strings)
+  and `history` (`[{ versionName, notes }]`, written by the app into the cache). `tag` must equal
+  `v<versionName>` and `url` must be HTTPS; the app rejects manifests that break either rule.
 
 ## 5. Signing key
 

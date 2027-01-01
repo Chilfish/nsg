@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -1080,7 +1081,17 @@ class NikonAppFlowTest {
 
         updateUpdate { it.copy(check = UpdateUiState.Available(testManifest)) }
         rule.onNodeWithText(text(R.string.about_update_available, "1.0.4")).assertIsDisplayed()
-        rule.onNodeWithText("- Fixed waking the camera").assertIsDisplayed()
+        // The update card shows a plain-text teaser; tapping it opens the Markdown dialog.
+        rule.onNodeWithText("Fixed waking the camera").assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.about_update_release_notes)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.about_release_notes_title)).assertIsDisplayed()
+        rule.onAllNodesWithText("Fixed waking the camera").assertCountEquals(2)
+        rule.onNodeWithText(text(R.string.about_release_notes_view_on_github)).assertIsDisplayed()
+        rule.onAllNodesWithText(text(R.string.about_update_download_size, "8.3 MB")).assertCountEquals(2)
+        rule.onNodeWithContentDescription(text(R.string.action_close)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.about_release_notes_view_on_github)).assertDoesNotExist()
         rule.onNodeWithText(text(R.string.about_update_download_size, "8.3 MB")).performClick()
         rule.waitForIdle()
         assert("downloadUpdate" in calls)
@@ -1115,6 +1126,22 @@ class NikonAppFlowTest {
         updateUpdate { it.copy(check = UpdateUiState.Available(testManifest), checkError = "timeout") }
         rule.onNodeWithText(text(R.string.about_update_available, "1.0.4")).assertIsDisplayed()
         rule.onNodeWithText(text(R.string.about_update_failed, "timeout")).assertIsDisplayed()
+    }
+
+    @Test
+    fun about_releaseNotesDialogClosesOnBackWithoutLeavingAbout() {
+        setApp(MainViewModel.UiState(serviceBound = true, initialLoadComplete = true))
+        openAbout()
+        updateUpdate { it.copy(check = UpdateUiState.Available(testManifest)) }
+
+        rule.onNodeWithText(text(R.string.about_update_release_notes)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.about_release_notes_title)).assertIsDisplayed()
+
+        pressBack()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.about_release_notes_title)).assertDoesNotExist()
+        rule.onNodeWithText(text(R.string.about_title)).assertIsDisplayed()
     }
 
     @Test

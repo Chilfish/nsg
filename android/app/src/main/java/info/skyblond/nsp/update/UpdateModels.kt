@@ -1,5 +1,6 @@
 package info.skyblond.nsp.update
 
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** SemVer 2.0.0 precedence: `1.0.0-alpha < 1.0.0`, build metadata is ignored. */
@@ -69,6 +70,9 @@ data class UpdateAsset(
         get() = if (sizeBytes <= 0) "" else "%.1f MB".format(sizeBytes / 1_048_576.0)
 }
 
+/** Release notes of one version, used to merge skipped versions when the app is behind. */
+data class VersionNotes(val versionName: String, val notes: String)
+
 /** Contents of the `update-manifest.json` asset published with every release. */
 data class UpdateManifest(
     val versionName: String,
@@ -76,52 +80,77 @@ data class UpdateManifest(
     val tag: String,
     val publishedAt: String,
     val notes: String,
-    val apk: UpdateAsset
+    val apk: UpdateAsset,
+    /** Older published versions (newest first) whose manifests carry their release notes. */
+    val previousVersions: List<String> = emptyList(),
+    /** Notes fetched for skipped versions (newest first), cached next to the manifest. */
+    val history: List<VersionNotes> = emptyList()
 ) {
-    fun toJson(): String = JSONObject()
-        .put("versionName", versionName)
-        .put("versionCode", versionCode)
-        .put("tag", tag)
-        .put("publishedAt", publishedAt)
-        .put("notes", notes)
-        .put(
-            "apk",
-            JSONObject()
-                .put("name", apk.name)
-                .put("url", apk.url)
-                .put("size", apk.sizeBytes)
-                .put("sha256", apk.sha256)
-        )
-        .toString()
-
-    companion object {
-        /** Inverse of [toJson] for the last-check cache; applies the same safety checks. */
-        fun fromJson(text: String): UpdateManifest? {
-            return try {
-                val json = JSONObject(text)
-                val apk = json.getJSONObject("apk")
-                val versionName = json.getString("versionName")
-                val tag = json.getString("tag")
-                val url = apk.getString("url")
-                if (AppVersion.parse(versionName) == null || tag != "v$versionName") return null
-                if (!url.startsWith("https://")) return null
-                UpdateManifest(
-                    versionName = versionName,
-                    versionCode = json.getInt("versionCode"),
-                    tag = tag,
-                    publishedAt = json.optString("publishedAt"),
-                    notes = json.optString("notes"),
-                    apk = UpdateAsset(
-                        name = apk.optString("name"),
-                        url = url,
-                        sizeBytes = apk.optLong("size"),
-                        sha256 = apk.optString("sha256")
-                    )
-                )
-            } catch (_: Exception) {
-                null
+    /**
+     * Notes the user should see when upgrading from [currentVersionName]: the latest notes plus
+     * every fetched history entry newer than the installed version, newest first.
+     */
+    fun notesFor(currentVersionName: String): List<VersionNotes> {
+        val current = AppVersion.parse(currentVersionName)
+        val entries = buildList {
+            add(VersionNotes(versionName, notes))
+            addAll(history)
+        }.filter { it.notes.isNotBlank() }
+        val newer = if (current == null) {
+            entries
+        } else {
+            entries.filter { entry ->
+                val version = AppVersion.parse(entry.versionName)
+                version == null || version > current
             }
         }
+        return newer
+            .distinctBy { it.versionName }
+            .sortedWith(
+                compareByDescending<VersionNotes> {
+                    AppVersion.parse(it.versionName) ?: AppVersion(listOf(0))
+                }
+            )
+    }
+
+    fun toJson(): String {
+        val json = JSONObject()
+            .put("versionName", versionName)
+            .put("versionCode", versionCode)
+            .put("tag", tag)
+            .put("publishedAt", publishedAt)
+            .put("notes", notes)
+            .put(
+                "apk",
+                JSONObject()
+                    .put("name", apk.name)
+                    .put("url", apk.url)
+                    .put("size", apk.sizeBytes)
+                    .put("sha256", apk.sha256)
+            )
+        if (previousVersions.isNotEmpty()) {
+            json.put("previousVersions", JSONArray(previousVersions))
+        }
+        if (history.isNotEmpty()) {
+            json.put(
+                "history",
+                JSONArray().also { array ->
+                    history.forEach { entry ->
+                        array.put(
+                            JSONObject()
+                                .put("versionName", entry.versionName)
+                                .put("notes", entry.notes)
+                        )
+                    }
+                }
+            )
+        }
+        return json.toString()
+    }
+
+    companion object {
+        /** Inverse of [toJson] for the last-check cache; applies the same safety checks as [parse]. */
+        fun fromJson(text: String): UpdateManifest? = parse(text)
 
         /**
          * Parses the manifest and rejects anything that cannot be installed safely: a tag that
@@ -138,6 +167,26 @@ data class UpdateManifest(
                 if (AppVersion.parse(versionName) == null) return null
                 if (tag != "v$versionName") return null
                 if (!url.startsWith("https://")) return null
+                val previousVersions = json.optJSONArray("previousVersions")?.let { array ->
+                    buildList {
+                        for (index in 0 until array.length()) {
+                            val raw = array.optString(index).trim().removePrefix("v")
+                            if (AppVersion.parse(raw) != null) add(raw)
+                        }
+                    }
+                } ?: emptyList()
+                val history = json.optJSONArray("history")?.let { array ->
+                    buildList {
+                        for (index in 0 until array.length()) {
+                            val entry = array.optJSONObject(index) ?: continue
+                            val entryVersion = entry.optString("versionName").trim().removePrefix("v")
+                            val entryNotes = entry.optString("notes")
+                            if (AppVersion.parse(entryVersion) != null && entryNotes.isNotBlank()) {
+                                add(VersionNotes(entryVersion, entryNotes))
+                            }
+                        }
+                    }
+                } ?: emptyList()
                 UpdateManifest(
                     versionName = versionName,
                     versionCode = json.getInt("versionCode"),
@@ -149,7 +198,9 @@ data class UpdateManifest(
                         url = url,
                         sizeBytes = apkJson.optLong("size"),
                         sha256 = apkJson.optString("sha256")
-                    )
+                    ),
+                    previousVersions = previousVersions,
+                    history = history
                 )
             } catch (_: Exception) {
                 null

@@ -1,7 +1,18 @@
 package info.skyblond.nsp.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewLightDark
@@ -25,6 +36,7 @@ import info.skyblond.nsp.update.UpdateAsset
 import info.skyblond.nsp.update.UpdateManifest
 import info.skyblond.nsp.update.UpdateSnapshot
 import info.skyblond.nsp.update.UpdateUiState
+import info.skyblond.nsp.update.VersionNotes
 
 private val previewCamera = PairedCamera(
     name = "Mock_Camera_0001",
@@ -683,6 +695,142 @@ private fun ScreenshotAboutChecking() {
         dependencies = emptyList(),
         updateState = UpdateSnapshot(check = UpdateUiState.Checking)
     )
+}
+
+private val previewReleaseNotes120 = VersionNotes(
+    versionName = "1.2.0",
+    notes = """
+        ### 新增
+
+        - 首页新增实时位置地图，支持 **OpenFreeMap**、高德与 Google 数据源
+        - 地图隐私遮罩：用磨砂占位盖住地图，截图分享时不会泄露当前位置
+        - 新增相机昵称，可在相机列表或详情页重命名
+        - 定位精度可选 `10`、`20`、`50`、`100` 米，自动发送会跳过误差过大的定位
+        - 设置页按相机、定位、应用、关于分组，每行显示当前状态
+        - 关于页新增上游项目链接与 AGPL-3.0 许可说明
+        - 首页骨架屏，服务状态加载完成后平滑淡入地图与相机信息
+
+        ### 修复
+
+        1. 手动发送在无可用定位时不再发送随机占位数据
+        2. GATT 写入改为队列执行，带操作超时与重试
+        3. 自动重连后仍保留相机昵称
+        4. 关于页许可链接改为打开默认分支的 `LICENSE`
+
+        - 后台无相机会话时定位与保活循环暂停，首页显示 *"暂停直到相机连接"*
+        - 屏幕内边距在首页、设置与相机详情中更紧凑
+        - 设备重装后可找回之前配对的相机
+
+        完整变更见 [更新日志](https://github.com/example/nsg/blob/master/CHANGELOG.md)。
+
+        ### Added
+
+        - Live location map on Home with **OpenFreeMap**, AMap and Google sources
+        - Map privacy mask keeps screenshots from revealing your location
+        - Camera nicknames across Home, lists, notifications and logs
+        - Accuracy presets at `10`, `20`, `50` and `100` m
+        - Grouped Settings hub with live summaries on every row
+
+        ### Fixed
+
+        1. Manual send refuses without a usable fix
+        2. GATT writes run through one queue with retries
+        3. Camera nicknames survive reconnects
+        4. The licence link opens `LICENSE` on the default branch
+
+        Full list in the [changelog](https://github.com/example/nsg/blob/master/CHANGELOG.md).
+    """.trimIndent()
+)
+
+private val previewReleaseNotes110 = VersionNotes(
+    versionName = "1.1.0",
+    notes = """
+        - 关于页新增手动检查更新
+        - 定位频率新增省电、均衡、实时三档
+        - 设置页可选择性地清除配对数据
+
+        - Manual update check on About
+        - Power saver, balanced and realtime cadence presets
+        - Selective pairing-data removal in Settings
+    """.trimIndent()
+)
+
+@PreviewLightDark
+@Preview(name = "Release notes dialog – long", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotReleaseNotesDialogLong() {
+    NikonSmartGPSTheme(dynamicColor = false) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
+                .padding(horizontal = 20.dp, vertical = 24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            ReleaseNotesCard(
+                versionName = "1.2.0",
+                currentVersionName = "1.0.2",
+                versions = listOf(previewReleaseNotes120, previewReleaseNotes110),
+                apkSizeLabel = "8.3 MB",
+                apkUrl = "https://github.com/Chilfish/nsg/releases/download/v1.2.0/nsg.apk",
+                download = DownloadState.IDLE,
+                downloadError = null,
+                onDismiss = {},
+                onOpenUrl = {},
+                onOpenReleasePage = {},
+                onDownload = {},
+                onCancelDownload = {},
+                onInstall = {},
+                initialLanguage = ReleaseNoteLanguage.Chinese,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 560.dp)
+                    .heightIn(max = 760.dp)
+            )
+        }
+    }
+}
+
+@Preview(name = "Release notes dialog – short", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotReleaseNotesDialogShort() {
+    NikonSmartGPSTheme(dynamicColor = false) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
+                .padding(horizontal = 20.dp, vertical = 24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            ReleaseNotesCard(
+                versionName = "1.0.4",
+                currentVersionName = "1.0.2",
+                versions = listOf(
+                    VersionNotes(
+                        versionName = "1.0.4",
+                        notes = "- Fixed waking the camera from standby\n- Tuned location send cadence"
+                    )
+                ),
+                apkSizeLabel = "8.3 MB",
+                apkUrl = "https://github.com/Chilfish/nsg/releases/download/v1.0.4/nsg.apk",
+                download = DownloadState.IDLE,
+                downloadError = null,
+                onDismiss = {},
+                onOpenUrl = {},
+                onOpenReleasePage = {},
+                onDownload = {},
+                onCancelDownload = {},
+                onInstall = {},
+                initialLanguage = ReleaseNoteLanguage.English,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 560.dp)
+                    .heightIn(max = 760.dp)
+            )
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

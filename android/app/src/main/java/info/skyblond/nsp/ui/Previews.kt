@@ -1,8 +1,18 @@
 package info.skyblond.nsp.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewLightDark
+import androidx.compose.ui.unit.dp
 import info.skyblond.nsp.ble.CameraInfo
 import info.skyblond.nsp.data.DiscoveredCamera
 import info.skyblond.nsp.data.PairedCamera
@@ -14,6 +24,8 @@ import info.skyblond.nsp.service.LocationQuality
 import info.skyblond.nsp.service.LocationStatus
 import info.skyblond.nsp.service.LocationTransferState
 import info.skyblond.nsp.ui.theme.NikonSmartGPSTheme
+import info.skyblond.nsp.update.DownloadState
+import info.skyblond.nsp.update.VersionNotes
 
 private val previewCamera = PairedCamera(
     name = "Mock_Camera_0001",
@@ -363,5 +375,74 @@ private fun PreviewAbout() {
                 OpenSourceDependency("kotlinx.coroutines", "https://github.com/Kotlin/kotlinx.coroutines", "Apache License 2.0")
             )
         )
+    }
+}
+
+@PreviewLightDark
+@Preview(name = "Release notes dialog", showSystemUi = true)
+@Composable
+private fun PreviewReleaseNotesDialog() {
+    NikonSmartGPSTheme(dynamicColor = false) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
+                .padding(horizontal = 20.dp, vertical = 24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            ReleaseNotesCard(
+                versionName = "1.2.0",
+                currentVersionName = "1.0.2",
+                versions = listOf(
+                    VersionNotes(
+                        versionName = "1.2.0",
+                        notes = """
+                            ### 新增
+
+                            - 首页新增实时位置地图，支持 **OpenFreeMap**、高德与 Google 数据源
+                            - 地图隐私遮罩：截图分享时不会泄露当前位置
+                            - 定位精度可选 `10`、`20`、`50`、`100` 米
+
+                            ### 修复
+
+                            1. 手动发送在无可用定位时不再发送占位数据
+                            2. GATT 写入改为队列执行
+
+                            完整变更见 [更新日志](https://github.com/example/nsg/blob/master/CHANGELOG.md)。
+
+                            ### Added
+
+                            - Live location map on Home with **OpenFreeMap**, AMap and Google sources
+                            - Map privacy mask keeps screenshots from revealing your location
+                            - Location accuracy presets at `10`, `20`, `50` and `100` m
+
+                            ### Fixed
+
+                            1. Manual send refuses without a usable fix
+                            2. GATT writes run through one queue
+
+                            Full list in the [changelog](https://github.com/example/nsg/blob/master/CHANGELOG.md).
+                        """.trimIndent()
+                    ),
+                    VersionNotes(
+                        versionName = "1.1.0",
+                        notes = "- 关于页新增手动检查更新\n- 定位频率新增省电、均衡、实时三档\n\n- Manual update check on About\n- Power saver, balanced and realtime cadence presets"
+                    )
+                ),
+                apkSizeLabel = "8.3 MB",
+                apkUrl = "https://github.com/Chilfish/nsg/releases/download/v1.2.0/nsg.apk",
+                download = DownloadState.IDLE,
+                downloadError = null,
+                onDismiss = {},
+                onOpenUrl = {},
+                onOpenReleasePage = {},
+                onDownload = {},
+                onCancelDownload = {},
+                onInstall = {},
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 560.dp)
+            )
+        }
     }
 }

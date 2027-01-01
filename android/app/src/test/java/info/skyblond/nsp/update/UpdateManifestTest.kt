@@ -114,6 +114,63 @@ class UpdateManifestTest {
         val manifest = UpdateManifest.parse(validManifest)!!
         assertTrue(evaluateUpdate("dev", manifest) is UpdateCheckResult.Failed)
     }
+
+    @Test
+    fun parseAndToJson_keepPreviousVersionsAndHistory() {
+        val text = """
+            {
+              "versionName": "1.2.0",
+              "versionCode": 7,
+              "tag": "v1.2.0",
+              "publishedAt": "2027-01-02T12:00:00Z",
+              "notes": "- Latest notes",
+              "previousVersions": ["1.1.0", "1.0.3"],
+              "history": [
+                { "versionName": "1.1.0", "notes": "- Older notes" }
+              ],
+              "apk": {
+                "name": "nsg.apk",
+                "url": "https://github.com/Chilfish/nsg/releases/download/v1.2.0/nsg.apk",
+                "size": 8716288,
+                "sha256": "abc123"
+              }
+            }
+        """.trimIndent()
+        val manifest = UpdateManifest.parse(text)!!
+        assertEquals(listOf("1.1.0", "1.0.3"), manifest.previousVersions)
+        assertEquals(listOf(VersionNotes("1.1.0", "- Older notes")), manifest.history)
+        assertEquals(manifest, UpdateManifest.fromJson(manifest.toJson()))
+    }
+
+    @Test
+    fun notesFor_mergesSkippedVersionsNewestFirst() {
+        val manifest = UpdateManifest.parse(validManifest)!!.copy(
+            versionName = "1.2.0",
+            tag = "v1.2.0",
+            notes = "- Latest notes",
+            history = listOf(
+                VersionNotes("1.0.3", "- Too old"),
+                VersionNotes("1.1.0", "- Skipped notes"),
+                VersionNotes("1.0.4", "- Current notes")
+            )
+        )
+        assertEquals(
+            listOf(
+                VersionNotes("1.2.0", "- Latest notes"),
+                VersionNotes("1.1.0", "- Skipped notes")
+            ),
+            manifest.notesFor("1.0.4")
+        )
+        assertEquals(
+            listOf(
+                VersionNotes("1.2.0", "- Latest notes"),
+                VersionNotes("1.1.0", "- Skipped notes"),
+                VersionNotes("1.0.4", "- Current notes"),
+                VersionNotes("1.0.3", "- Too old")
+            ),
+            manifest.notesFor("1.0.2")
+        )
+    }
 }
 
 class UpdateCheckerTest {
@@ -164,5 +221,69 @@ class UpdateCheckerTest {
     fun check_malformedManifestBecomesFailedResult() {
         val checker = UpdateChecker { "<html>not json</html>" }
         assertTrue(checker.check("1.0.2") is UpdateCheckResult.Failed)
+    }
+
+    @Test
+    fun check_fetchesNotesForSkippedVersions() {
+        val latest = """
+            {
+              "versionName": "1.2.0",
+              "versionCode": 7,
+              "tag": "v1.2.0",
+              "publishedAt": "2027-01-02T12:00:00Z",
+              "notes": "- Latest notes",
+              "previousVersions": ["1.1.0", "1.0.4", "1.0.3"],
+              "apk": {
+                "name": "nsg.apk",
+                "url": "https://github.com/owner/nsg/releases/download/v1.2.0/nsg.apk",
+                "size": 8716288,
+                "sha256": "abc123"
+              }
+            }
+        """.trimIndent()
+        fun older(version: String) = """
+            {
+              "versionName": "$version",
+              "versionCode": 5,
+              "tag": "v$version",
+              "publishedAt": "2027-01-01T12:00:00Z",
+              "notes": "- Notes for $version",
+              "apk": {
+                "name": "nsg.apk",
+                "url": "https://github.com/owner/nsg/releases/download/v$version/nsg.apk",
+                "size": 8716288,
+                "sha256": "abc123"
+              }
+            }
+        """.trimIndent()
+        val requested = mutableListOf<String>()
+        val checker = UpdateChecker(manifestUrl = "https://example.test/update-manifest.json") { url ->
+            requested += url
+            when {
+                url == "https://example.test/update-manifest.json" -> latest
+                url.endsWith("/v1.1.0/update-manifest.json") -> older("1.1.0")
+                url.endsWith("/v1.0.4/update-manifest.json") -> older("1.0.4")
+                url.endsWith("/v1.0.3/update-manifest.json") -> throw java.io.IOException("HTTP 404")
+                else -> throw java.io.IOException("unexpected url $url")
+            }
+        }
+        val result = checker.check("1.0.2") as UpdateCheckResult.Available
+        // Only versions newer than the installed one are fetched; 1.0.3 fails and is skipped.
+        assertEquals(
+            listOf(
+                VersionNotes("1.1.0", "- Notes for 1.1.0"),
+                VersionNotes("1.0.4", "- Notes for 1.0.4")
+            ),
+            result.manifest.history
+        )
+        assertEquals(
+            listOf(
+                "https://example.test/update-manifest.json",
+                "https://github.com/owner/nsg/releases/download/v1.1.0/update-manifest.json",
+                "https://github.com/owner/nsg/releases/download/v1.0.4/update-manifest.json",
+                "https://github.com/owner/nsg/releases/download/v1.0.3/update-manifest.json"
+            ),
+            requested
+        )
     }
 }

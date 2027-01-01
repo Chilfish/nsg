@@ -22,7 +22,44 @@ class UpdateChecker(
         }
         val manifest = UpdateManifest.parse(text)
             ?: return UpdateCheckResult.Failed("Malformed update manifest")
-        return evaluateUpdate(currentVersionName, manifest)
+        return when (val result = evaluateUpdate(currentVersionName, manifest)) {
+            is UpdateCheckResult.Available -> UpdateCheckResult.Available(
+                result.manifest.copy(history = fetchHistory(currentVersionName, result.manifest))
+            )
+            else -> result
+        }
+    }
+
+    /**
+     * Pulls the release notes of every version between the installed one and the latest, from
+     * each release's published manifest. Failures are skipped so a missing old asset never
+     * blocks the update itself.
+     */
+    private fun fetchHistory(currentVersionName: String, manifest: UpdateManifest): List<VersionNotes> {
+        if (manifest.previousVersions.isEmpty()) return emptyList()
+        val current = AppVersion.parse(currentVersionName) ?: return emptyList()
+        val latest = AppVersion.parse(manifest.versionName) ?: return emptyList()
+        val repoBase = manifest.apk.url.substringBefore("/releases/download/")
+            .takeIf { it != manifest.apk.url }
+            ?: return emptyList()
+        return manifest.previousVersions
+            .mapNotNull { raw ->
+                val version = raw.trim().removePrefix("v")
+                val parsed = AppVersion.parse(version) ?: return@mapNotNull null
+                if (parsed <= current || parsed >= latest) null else version to parsed
+            }
+            .sortedByDescending { it.second }
+            .mapNotNull { (version, _) ->
+                try {
+                    val previous = UpdateManifest.parse(
+                        fetch("$repoBase/releases/download/v$version/update-manifest.json")
+                    ) ?: return@mapNotNull null
+                    if (previous.versionName != version || previous.notes.isBlank()) return@mapNotNull null
+                    VersionNotes(version, previous.notes)
+                } catch (_: Exception) {
+                    null
+                }
+            }
     }
 
     companion object {

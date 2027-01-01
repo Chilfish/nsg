@@ -12,19 +12,19 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -33,13 +33,11 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,6 +45,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,6 +57,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import info.skyblond.nsp.BuildConfig
 import info.skyblond.nsp.R
@@ -67,6 +67,7 @@ import info.skyblond.nsp.update.UpdateManifest
 import info.skyblond.nsp.update.UpdateSnapshot
 import info.skyblond.nsp.update.UpdateUiState
 import org.json.JSONObject
+import java.util.Locale
 
 const val APP_REPOSITORY_URL = "https://github.com/Chilfish/nsg"
 const val APP_REPOSITORY_ISSUES_URL = "$APP_REPOSITORY_URL/issues"
@@ -118,91 +119,115 @@ fun AboutScreen(
     onInstallUpdate: () -> Unit = {}
 ) {
     var licensesExpanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
+    val available = updateState.check as? UpdateUiState.Available
+    var showReleaseNotes by rememberSaveable(available?.manifest?.versionName) { mutableStateOf(false) }
 
-    Scaffold(modifier = modifier) { padding ->
-        ScreenColumn(
-            contentPadding = padding,
-            verticalArrangement = Arrangement.spacedBy(20.dp)
-        ) {
-            AboutHeader(onBack = onBack)
+    Box(modifier = modifier.fillMaxSize()) {
+        Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
+            ScreenColumn(
+                contentPadding = padding,
+                verticalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                AboutHeader(onBack = onBack)
 
-            AboutIdentity(versionName = versionName)
+                AboutIdentity(versionName = versionName)
 
-            AboutUpdateSection(
-                state = updateState,
-                onCheck = onCheckUpdate,
-                onDownload = onDownloadUpdate,
-                onCancelDownload = onCancelUpdateDownload,
-                onInstall = onInstallUpdate,
-                onOpenUrl = onOpenUrl
-            )
-
-            AboutSection(title = stringResource(R.string.about_section_links)) {
-                AboutLinkRow(
-                    title = stringResource(R.string.about_source_code),
-                    subtitle = stringResource(R.string.about_source_code_body),
-                    icon = { Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    onClick = { onOpenUrl(APP_REPOSITORY_URL) }
+                AboutUpdateSection(
+                    state = updateState,
+                    onCheck = onCheckUpdate,
+                    onDownload = onDownloadUpdate,
+                    onCancelDownload = onCancelUpdateDownload,
+                    onInstall = onInstallUpdate,
+                    onOpenUrl = onOpenUrl,
+                    onShowReleaseNotes = { showReleaseNotes = true }
                 )
-                AboutLinkRow(
-                    title = stringResource(R.string.about_upstream_project),
-                    subtitle = stringResource(R.string.about_upstream_project_body),
-                    icon = { Icon(Icons.Filled.Info, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    onClick = { onOpenUrl(APP_UPSTREAM_URL) }
-                )
-                AboutLinkRow(
-                    title = stringResource(R.string.about_report_issue),
-                    subtitle = stringResource(R.string.about_report_issue_body),
-                    icon = { Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    onClick = { onOpenUrl(APP_REPOSITORY_ISSUES_URL) }
-                )
-            }
 
-            AboutSection(title = stringResource(R.string.about_section_license)) {
-                AboutLinkRow(
-                    title = stringResource(R.string.about_license, APP_LICENSE_NAME),
-                    subtitle = stringResource(R.string.about_license_body),
-                    icon = { Icon(Icons.Filled.Info, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    onClick = { onOpenUrl(APP_LICENSE_URL) }
-                )
-                AboutExpandableRow(
-                    title = stringResource(R.string.about_open_source_licenses),
-                    subtitle = pluralStringResource(R.plurals.about_open_source_licenses_count, dependencies.size, dependencies.size),
-                    expanded = licensesExpanded,
-                    onToggle = { licensesExpanded = !licensesExpanded }
-                ) {
-                    Column(
-                        modifier = Modifier.padding(start = 48.dp, end = 16.dp, bottom = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                AboutSection(title = stringResource(R.string.about_section_links)) {
+                    AboutLinkRow(
+                        title = stringResource(R.string.about_source_code),
+                        subtitle = stringResource(R.string.about_source_code_body),
+                        icon = { Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        onClick = { onOpenUrl(APP_REPOSITORY_URL) }
+                    )
+                    AboutLinkRow(
+                        title = stringResource(R.string.about_upstream_project),
+                        subtitle = stringResource(R.string.about_upstream_project_body),
+                        icon = { Icon(Icons.Filled.Info, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        onClick = { onOpenUrl(APP_UPSTREAM_URL) }
+                    )
+                    AboutLinkRow(
+                        title = stringResource(R.string.about_report_issue),
+                        subtitle = stringResource(R.string.about_report_issue_body),
+                        icon = { Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        onClick = { onOpenUrl(APP_REPOSITORY_ISSUES_URL) }
+                    )
+                }
+
+                AboutSection(title = stringResource(R.string.about_section_license)) {
+                    AboutLinkRow(
+                        title = stringResource(R.string.about_license, APP_LICENSE_NAME),
+                        subtitle = stringResource(R.string.about_license_body),
+                        icon = { Icon(Icons.Filled.Info, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        onClick = { onOpenUrl(APP_LICENSE_URL) }
+                    )
+                    AboutExpandableRow(
+                        title = stringResource(R.string.about_open_source_licenses),
+                        subtitle = pluralStringResource(R.plurals.about_open_source_licenses_count, dependencies.size, dependencies.size),
+                        expanded = licensesExpanded,
+                        onToggle = { licensesExpanded = !licensesExpanded }
                     ) {
-                        if (dependencies.isEmpty()) {
+                        Column(
+                            modifier = Modifier.padding(start = 48.dp, end = 16.dp, bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (dependencies.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.about_open_source_licenses_empty),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                dependencies.forEach { dependency ->
+                                    DependencyRow(dependency = dependency, onOpenUrl = onOpenUrl)
+                                }
+                            }
                             Text(
-                                text = stringResource(R.string.about_open_source_licenses_empty),
+                                text = stringResource(R.string.about_credits),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                        } else {
-                            dependencies.forEach { dependency ->
-                                DependencyRow(dependency = dependency, onOpenUrl = onOpenUrl)
-                            }
                         }
-                        Text(
-                            text = stringResource(R.string.about_credits),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
-            }
 
-            Text(
-                text = stringResource(R.string.about_disclaimer),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 16.dp)
+                Text(
+                    text = stringResource(R.string.about_disclaimer),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 16.dp)
+                )
+            }
+        }
+
+        if (available != null) {
+            val manifest = available.manifest
+            val versions = remember(manifest, versionName) { manifest.notesFor(versionName) }
+            ReleaseNotesOverlay(
+                visible = showReleaseNotes,
+                currentVersionName = versionName,
+                manifest = manifest,
+                versions = versions,
+                download = updateState.download,
+                downloadError = updateState.downloadError,
+                onDismiss = { showReleaseNotes = false },
+                onOpenUrl = onOpenUrl,
+                onOpenReleasePage = { onOpenUrl(releaseUrl(manifest.tag)) },
+                onDownload = onDownloadUpdate,
+                onCancelDownload = onCancelUpdateDownload,
+                onInstall = onInstallUpdate
             )
         }
     }
@@ -272,7 +297,8 @@ private fun AboutUpdateSection(
     onDownload: () -> Unit,
     onCancelDownload: () -> Unit,
     onInstall: () -> Unit,
-    onOpenUrl: (String) -> Unit
+    onOpenUrl: (String) -> Unit,
+    onShowReleaseNotes: () -> Unit
 ) {
     val checking = state.check == UpdateUiState.Checking
     val status = when (val check = state.check) {
@@ -365,6 +391,7 @@ private fun AboutUpdateSection(
                         onDownload = onDownload,
                         onCancelDownload = onCancelDownload,
                         onInstall = onInstall,
+                        onShowReleaseNotes = onShowReleaseNotes,
                         onOpenReleaseNotes = { onOpenUrl(releaseUrl(available.manifest.tag)) }
                     )
                 }
@@ -389,17 +416,14 @@ private fun AboutUpdateDetails(
     onDownload: () -> Unit,
     onCancelDownload: () -> Unit,
     onInstall: () -> Unit,
+    onShowReleaseNotes: () -> Unit,
     onOpenReleaseNotes: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (manifest.notes.isNotBlank()) {
-            Text(
-                text = manifest.notes.trim(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier
-                    .heightIn(max = 200.dp)
-                    .verticalScroll(rememberScrollState())
+            ReleaseNotesPreview(
+                notes = manifest.notes,
+                onClick = onShowReleaseNotes
             )
         } else {
             Text(
@@ -411,34 +435,64 @@ private fun AboutUpdateDetails(
                 Text(stringResource(R.string.about_update_release_notes))
             }
         }
-        val size = manifest.apk.sizeLabel
-        val actionModifier = Modifier
+        UpdateActionButton(
+            sizeLabel = manifest.apk.sizeLabel,
+            download = download,
+            onDownload = onDownload,
+            onCancelDownload = onCancelDownload,
+            onInstall = onInstall,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+/**
+ * Collapsed release-notes teaser in the update card: two plain-text lines in the system
+ * language, tapping opens the full Markdown dialog so long notes never stretch the About page.
+ */
+@Composable
+private fun ReleaseNotesPreview(notes: String, onClick: () -> Unit) {
+    val language = remember {
+        if (Locale.getDefault().language.startsWith("zh")) {
+            ReleaseNoteLanguage.Chinese
+        } else {
+            ReleaseNoteLanguage.English
+        }
+    }
+    val preview = remember(notes, language) { releaseNotesPlainText(notes, language) }
+    Surface(
+        modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
-        when (download) {
-            DownloadState.IDLE, DownloadState.FAILED -> Button(
-                onClick = onDownload,
-                modifier = actionModifier
-            ) {
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    if (size.isBlank()) stringResource(R.string.about_update_download)
-                    else stringResource(R.string.about_update_download_size, size)
+                    text = stringResource(R.string.about_update_release_notes),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = preview,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            DownloadState.DOWNLOADING -> OutlinedButton(
-                onClick = onCancelDownload,
-                modifier = actionModifier
-            ) {
-                AppLoadingIndicator(size = 18.dp)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.about_update_cancel_download))
-            }
-            DownloadState.READY -> Button(
-                onClick = onInstall,
-                modifier = actionModifier
-            ) {
-                Text(stringResource(R.string.about_update_install))
-            }
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }

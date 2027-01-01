@@ -14,8 +14,10 @@ bun run scripts/release/manifest.ts --version 1.0.4 --code 5 --apk dist/nsg.apk 
 - `--apk` path to the signed APK (hashed and measured).
 - `--notes-file` optional; wrapper lines `更新内容:` / `Updates:` followed by a bullet list are
   stripped so the same text can be used as the GitHub release body.
+- `--changelog` optional, defaults to `CHANGELOG.md` in the repo root; its `## <version>`
+  headings become `previousVersions` (newest first) so the app can fetch skipped versions' notes.
 - `--out` defaults to `dist/update-manifest.json`; `--repo` defaults to `Chilfish/nsg`.
 
 The manifest is a contract with the app: `versionName`, `versionCode`, `tag` (must equal
-`v<versionName>`), `publishedAt`, `notes`, `apk { name, url, size, sha256 }`. Don't rename or
-remove fields; add new ones only when the app learns to read them.
+`v<versionName>`), `publishedAt`, `notes`, `previousVersions`, `apk { name, url, size, sha256 }`.
+Don't rename or remove fields; add new ones only when the app learns to read them.
