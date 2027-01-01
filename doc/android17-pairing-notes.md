@@ -315,3 +315,53 @@ architecture were taken; the rest was intentionally skipped.
 - On-device verification of Android 17 off-screen scanning and autonomous re-pairing still
   requires a physical API 37 device; the state machine changes are covered by unit tests and
   log inspection only.
+
+---
+
+## 9. Upstream PR #34 port (GATT queue hardening)
+
+[`hurui200320/nsg#34`](https://github.com/hurui200320/nsg/pull/34) re-implemented findings from
+this fork's PR #1 for upstream (keeping `minSdk = 24`). Verified against upstream `master`
+(commit `ecb0c5a`): `./gradlew :app:testDebugUnitTest --no-daemon` passes 50/50 tests. Only
+the GATT queue hardening was portable; the rest is either already present in this fork or
+conflicts with its diverged architecture.
+
+### 9.1 Ported
+
+- **`GattOperationQueue`** (pure Kotlin, `ble/GattOperationQueue.kt`): FIFO with a single
+  in-flight slot, bounded retry backoff on stack refusal, `clear()`; covered by
+  `GattOperationQueueTest` (3 tests). `CameraBleManager` now drives its write queue through it
+  instead of the inline `ArrayDeque`/`inFlight` pair.
+- **Operation watchdog**: a dispatched write that never gets its callback is released after
+  8 s instead of wedging the queue; the owning characteristic gets `WriteDone(..., GATT_FAILURE)`
+  (or a failed-subscription report for CCCD) and the next op drains.
+- **Session generation + GATT identity guards**: every callback (`onConnectionStateChange`,
+  `onMtuChanged`, `onServicesDiscovered`, `onDescriptorWrite`, `onCharacteristicChanged`,
+  `onCharacteristicWrite`) runs on the main looper and ignores callbacks from a GATT instance
+  that is no longer current; scheduled retry/watchdog runnables check the generation too.
+- **Payload copying** happens synchronously at enqueue time.
+- **Established-link drops**: `status=19` (`GATT_CONN_TERMINATE_PEER_USER`) and `status=8`
+  (`GATT_CONN_TIMEOUT`) on a connected link now emit `BleEvent.Disconnected(status)` instead of
+  a fatal `BleEvent.Error`; `BleEvent.Disconnected` carries an optional `status` (default 0).
+  The session's existing supervision-drop handling stays as a fallback for other statuses.
+- **Stale GATT cleanup**: all failure/disconnect paths close the `BluetoothGatt` and drop the
+  reference, so a cached instance cannot be reused on the next attempt.
+
+### 9.2 Not ported
+
+| PR change | Reason |
+|---|---|
+| `AutoExtractTracker`, `PairingSessionDecisions`, `PairingSessionStateMachine.kt` extraction | This fork has its own auto-extract queue/rollback (`autoExtractOriginalFixedId`) and pairing flow; the pure-Kotlin split does not map onto it. |
+| `BleHelpers.matchesAutoExtractCamera` / `selectBondedClassicAddress` | This fork already matches by saved camera name/`classicAddress` (`matchesSavedCamera`, `findOwnBondedClassicDevice`); the saved-camera match is intentionally strict. |
+| Bond polling, `ACTION_KEY_MISSING`, `PAIRING_CONTEXT_REPAIRING`, `classicAddress` persistence, `configChanges`, `Executor` location updates | Already in this fork (§2, §4.2, §4.3). |
+| 10 s handshake stage 1-2 timeout | This fork already arms an 8 s timeout after stage 1 is accepted and after stage 3 is written. |
+| Location `hasProvider` migration | The fork's `getProvider(...) != null` check is equivalent for its `minSdk = 33`. |
+| `PermissionHandler` / UI / `strings.xml` / README / version bump | Fork-specific screens and strings; version is already 1.1.0. |
+
+### 9.3 Verification
+
+- `./gradlew :app:testDebugUnitTest --no-daemon`: 103/103 tests pass, including the 3 new
+  `GattOperationQueueTest` cases.
+- No on-device change in behavior is expected except that a stalled GATT write now recovers
+  after 8 s and post-handshake peer disconnects (status 19) are routed as disconnects.
+
