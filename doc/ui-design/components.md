@@ -24,7 +24,8 @@ fun ScreenColumn(
   centered, `widthIn(max = 640.dp)`, horizontal padding 20dp, vertical padding 8dp, `verticalScroll`.
 - Pass the `PaddingValues` from `Scaffold` as `contentPadding` so status and navigation bar insets
   are respected. Never hard-code a top inset.
-- Override `verticalArrangement` per screen: 16dp on Home, 20dp on Settings, 16dp on Pair.
+- Override `verticalArrangement` per screen: 16dp on Home, 20dp on Settings (root and every
+  subpage), 16dp on Pair.
 
 ### `SectionCard`
 
@@ -67,8 +68,26 @@ fun StatusPill(
 `GlyphBadge` is a `Surface` of `size` (default 44dp) with a shape (default `CircleShape`), container
 and content color, centered content. `IconBadge` wraps an `ImageVector` at `size * 0.5f` inside a
 `GlyphBadge` (default 48dp). Use as the leading visual of rows, cards and empty states. Sizes in use:
-88dp (empty state), 48dp (sheet header), 44dp (camera rows, settings rows), 36dp (in-card action
-rows), 32dp (activity rows).
+88dp (empty state), 48dp (sheet header), 44dp (camera rows), 40dp (Settings hub navigation rows),
+36dp (settings rows and in-card action rows), 32dp (activity rows).
+
+### Settings components (`SettingsComponents.kt` / `SettingsPages.kt`)
+
+| Component | Role |
+| --- | --- |
+| `SettingsPage` | Enum of the Settings stack: `Root`, `Cameras`, `Connection`, `Location`, `Map`, `BackgroundPermissions`, `Advanced`; each carries its page title resource |
+| `SettingsScreen` | Hosts the Settings stack; switches pages with `AnimatedContent` in `NikonApp`'s page state, owns the forget and remove-pairing dialogs |
+| `SettingsHeader` | Shared header skeleton: `FilledTonalIconButton(ArrowBack)` + page title `headlineLarge` SemiBold |
+| `SettingsCard` / `SettingsSection` | 20dp `surfaceContainerLow` card and `titleSmall` `onSurfaceVariant` section title + card |
+| `SettingsNavRow` | Hub navigation row: min 56dp, 40dp `secondaryContainer` badge (14dp corners, 20dp icon), `titleMedium` title, one-line `bodySmall` live summary, 18dp chevron; merged clickable semantics |
+| `InCardActionRow` | Flat action row inside a card: 36dp badge (14dp corners, `errorContainer` when destructive), title, optional subtitle, chevron |
+| `SettingSwitchRow` / `SettingStatusRow` | 56dp setting rows with 36dp badge; switch row ends in `Switch`, status row ends in chevron and shows an animated status word |
+| `LocationRefreshSetting` / `LocationAccuracySetting` / `MapSourceSetting` | Segmented-button pickers with a title row and description line |
+| `CamerasPage` / `ConnectionPage` / `LocationPage` / `MapPage` / `BackgroundPermissionsPage` / `AdvancedPage` | Focused subpage contents (see [patterns.md §5](./patterns.md#5-settings-hub-and-subpages)) |
+| `SavedCameraCard` / `RemovePairingDataDialog` | Camera management card and destructive pairing-data dialog |
+
+Previews and screenshot tests pass `page` directly to `SettingsScreen` to render each subpage;
+`NikonApp` owns the `settingsPage` state and back handling.
 
 ### `AppLoadingIndicator`
 
@@ -107,7 +126,7 @@ different one is needed.
 
 | Glyph | Concept | Where used |
 | --- | --- | --- |
-| `CameraGlyph` | A camera | Empty-state feature rows, Settings camera badge, Pair rows, details sheet header |
+| `CameraGlyph` | A camera | Empty-state feature rows, Settings Cameras hub row and camera badge, Pair rows, details sheet header |
 | `ClockGlyph` | Camera clock | Feature rows, Home clock tile, Settings sync-clock row, activity rows |
 | `BatteryGlyph(level, …)` | Battery with fill by percent | Home battery tile |
 | `BluetoothGlyph` | Bluetooth | Defined for pairing contexts; not used on any current screen |
@@ -128,6 +147,7 @@ markers.
 | --- | --- |
 | Button icon | 20dp (empty-state button 20dp, other full-width buttons 18–20dp) |
 | Row leading icon (settings rows, feature rows) | 18dp |
+| Settings hub row icon inside 40dp badge | 20dp |
 | Glyph inside 44dp badge | 22dp |
 | Activity row glyph inside 32dp badge | 16dp |
 | Hero pill icon | 16dp |

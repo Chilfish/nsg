@@ -18,15 +18,20 @@ AnimatedContent(
 )
 ```
 
-- Home is the root. Settings opens from the gear button; Pair opens from Home or Settings and
-  returns to where it came from (`pairReturnTo`). Map opens from the Home preview card and returns
-  to Home; the expanded map keeps user pan/zoom and does not follow new fixes unless the user taps
-  recenter.
+- Home is the root. Settings opens from the gear button on its root hub (`SettingsPage.Root`);
+  Pair opens from Home or Settings and returns to where it came from (`pairReturnTo`). Map opens
+  from the Home preview card and returns to Home; the expanded map keeps user pan/zoom and does
+  not follow new fixes unless the user taps recenter.
+- Settings subpages are a nested stack inside the Settings route, tracked by `settingsPage`:
+  subpage → Settings root → Home. Opening Settings from Home always lands on the root hub.
+  Opening About returns to the Settings root. Add camera opens Pair from the Cameras subpage;
+  cancelling Pair returns to that Cameras page, and finishing Pair lands on Home.
 - Details and dialogs are overlays layered on the current screen (`CameraDetailsSheet`,
   `AlertDialog`, `DropdownMenu`), not routes.
-- Back from Pair or Settings returns to the previous screen; back from Map returns to Home; back
-  from Home exits the app.
-- Screen state (`screen`, `pairReturnTo`, `detailsCameraName`) is `rememberSaveable`.
+- Back from Pair returns to the previous screen; back from Map returns to Home; back from Settings
+  or a Settings subpage follows the subpage → root → Home order; back from Home exits the app.
+- Screen state (`screen`, `settingsPage`, `pairReturnTo`, `detailsCameraName`) is
+  `rememberSaveable`.
 
 ## 2. Predictive back
 
@@ -34,6 +39,8 @@ AnimatedContent(
 - `PredictiveBackHandler(enabled = screen != AppScreen.Home)` collects gesture progress into
   `backProgress` (0 → 1). The current screen's `graphicsLayer` translates 25% of the width right,
   scales to 0.92 and fades to 0.8 alpha; on commit the screen changes, on cancel the gesture resets.
+- On the Settings route the same handler checks `settingsPage`: a subpage pops to the root hub
+  first, and a second back leaves Settings for Home.
 - The handler lives in `NikonApp` only; screens never register their own back handlers.
 - The `ModalBottomSheet` handles its own dismiss gesture.
 
@@ -53,13 +60,14 @@ AnimatedContent(
 ## 4. Touch and targets
 
 - Minimum touch target 48dp; buttons on Home are 52dp tall, banner action 48dp, Settings card actions
-  44dp.
+  44dp; Settings hub navigation rows and setting rows are min 56dp.
 - Icon-only buttons: `FilledTonalIconButton` / `IconButton` (48dp), with a `contentDescription`.
 - Chips and pills are not interactive unless they are a real control (`SegmentedButton` for location
   refresh cadence).
 - No long-press-only actions: every action is visible as a button, a menu item or a row.
-- Lists scroll vertically only; no nested vertical scroll inside the page scroll except the
-  collapsible Advanced section (expanded inline, not scrollable on its own).
+- Lists scroll vertically only; no nested vertical scroll inside the page scroll. The Advanced
+  subpage's event log expands inline (not scrollable on its own), and the remove-pairing-data
+  dialog keeps its bounded 320dp list.
 
 ## 5. Motion
 
@@ -102,8 +110,9 @@ Use `Motion.EmphasizedDecelerate` / `EmphasizedAccelerate` and `DurationShort` (
 
 ## 8. State restoration
 
-- Transient UI state that should survive process death (`screen`, `pairReturnTo`,
-  `detailsCameraName`, `advancedExpanded`, `activityExpanded`) uses `rememberSaveable`.
+- Transient UI state that should survive process death (`screen`, `settingsPage`, `pairReturnTo`,
+  `detailsCameraName`, `eventLogExpanded`) uses `rememberSaveable`. The Settings subpage survives
+  configuration changes; leaving and reopening Settings from Home resets it to the root hub.
 - Persistent settings (auto-connect, sync clock, location cadence, spoofed controller ID) live in the
   service layer and are pushed into `UiState`; the UI never keeps its own copy.
 - Home's cold-start gate lives in `MainViewModel.UiState.initialLoadComplete`: it is set only after

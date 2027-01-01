@@ -212,14 +212,17 @@ private fun PreviewPairFound() {
     )
 }
 
-@PreviewLightDark
-@Preview(name = "Settings", showSystemUi = true)
 @Composable
-private fun PreviewSettings() {
+private fun PreviewSettingsPage(
+    page: SettingsPage,
+    state: MainViewModel.UiState = previewState(connectionState = ConnectionState.Ready, gps = previewGps),
+    batteryExempt: Boolean = false,
+    permissionStatus: PermissionStatus? = null
+) {
     NikonSmartGPSTheme(dynamicColor = false) {
         SettingsScreen(
-            uiState = previewState(connectionState = ConnectionState.Ready, gps = previewGps),
-            batteryExempt = false,
+            uiState = state,
+            batteryExempt = batteryExempt,
             onBack = {},
             onAddCamera = {},
             onConnectCamera = {},
@@ -240,9 +243,60 @@ private fun PreviewSettings() {
             onFixedDeviceIdChange = {},
             onAllowBackground = {},
             onOpenDetails = {},
-            onOpenAbout = {}
+            onOpenAbout = {},
+            permissionStatus = permissionStatus,
+            page = page
         )
     }
+}
+
+@PreviewLightDark
+@Preview(name = "Settings – root", showSystemUi = true)
+@Composable
+private fun PreviewSettings() {
+    PreviewSettingsPage(page = SettingsPage.Root)
+}
+
+@PreviewLightDark
+@Preview(name = "Settings – Cameras", showSystemUi = true)
+@Composable
+private fun PreviewSettingsCameras() {
+    PreviewSettingsPage(page = SettingsPage.Cameras)
+}
+
+@PreviewLightDark
+@Preview(name = "Settings – Connection & sync", showSystemUi = true)
+@Composable
+private fun PreviewSettingsConnection() {
+    PreviewSettingsPage(page = SettingsPage.Connection)
+}
+
+@PreviewLightDark
+@Preview(name = "Settings – Location", showSystemUi = true)
+@Composable
+private fun PreviewSettingsLocation() {
+    PreviewSettingsPage(page = SettingsPage.Location)
+}
+
+@PreviewLightDark
+@Preview(name = "Settings – Map", showSystemUi = true)
+@Composable
+private fun PreviewSettingsMap() {
+    PreviewSettingsPage(page = SettingsPage.Map)
+}
+
+@PreviewLightDark
+@Preview(name = "Settings – Background & permissions", showSystemUi = true)
+@Composable
+private fun PreviewSettingsPermissions() {
+    PreviewSettingsPage(page = SettingsPage.BackgroundPermissions)
+}
+
+@PreviewLightDark
+@Preview(name = "Settings – Advanced", showSystemUi = true)
+@Composable
+private fun PreviewSettingsAdvanced() {
+    PreviewSettingsPage(page = SettingsPage.Advanced)
 }
 
 @PreviewLightDark

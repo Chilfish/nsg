@@ -186,10 +186,36 @@
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
+    <string name="settings_group_camera">Camera</string>
+    <string name="settings_group_app">App</string>
+    <string name="settings_page_background_permissions">Background &amp; permissions</string>
+    <string name="settings_page_advanced">Advanced</string>
     <string name="settings_section_camera">Connection &amp; sync</string>
     <string name="settings_section_location">Location</string>
     <string name="settings_section_background">Background</string>
     <string name="settings_section_about">About</string>
+    <string name="settings_summary_cameras_connected">Connected to %1$s</string>
+    <plurals name="settings_summary_cameras_count">
+        <item quantity="one">%1$d camera saved</item>
+        <item quantity="other">%1$d cameras saved</item>
+    </plurals>
+    <string name="settings_summary_connection">Auto-connect %1$s · Clock sync %2$s</string>
+    <string name="settings_summary_location">GPS on · %1$s · ±%2$d m</string>
+    <string name="settings_summary_location_off">GPS off</string>
+    <string name="settings_summary_map_on">Map preview on · %1$s</string>
+    <string name="settings_summary_map_off">Map preview off · %1$s</string>
+    <string name="settings_summary_permissions">%1$s · %2$s</string>
+    <string name="settings_summary_background_on">Background allowed</string>
+    <string name="settings_summary_background_off">Background not allowed</string>
+    <string name="settings_summary_permissions_ok">Permissions allowed</string>
+    <string name="settings_summary_permissions_none">Permissions not allowed</string>
+    <string name="settings_summary_permissions_location_denied">Location not allowed</string>
+    <string name="settings_summary_permissions_approximate">Approximate location</string>
+    <string name="settings_summary_permissions_notifications_denied">Notifications not allowed</string>
+    <string name="settings_summary_advanced_default">Default identity</string>
+    <string name="settings_summary_advanced_custom">Custom identity · %1$s</string>
+    <string name="settings_summary_about">Version %1$s · Source on GitHub</string>
+    <string name="settings_events_title">Event log</string>
     <string name="settings_about_open">About this app</string>
     <string name="settings_about_open_body">Version, links and open source licences</string>
     <string name="settings_auto_connect_title">Connect automatically</string>

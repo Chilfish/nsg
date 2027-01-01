@@ -136,8 +136,12 @@ private fun PreviewPair(state: MainViewModel.UiState) {
 @Composable
 private fun PreviewSettings(
     state: MainViewModel.UiState,
+    page: SettingsPage = SettingsPage.Root,
     batteryExempt: Boolean = true,
-    permissionStatus: PermissionStatus? = null
+    permissionStatus: PermissionStatus = PermissionStatus(
+        location = LocationPermission.Precise,
+        notifications = true
+    )
 ) {
     NikonSmartGPSTheme(dynamicColor = false) {
         SettingsScreen(
@@ -164,7 +168,8 @@ private fun PreviewSettings(
             onAllowBackground = {},
             onOpenDetails = {},
             onOpenAbout = {},
-            permissionStatus = permissionStatus
+            permissionStatus = permissionStatus,
+            page = page
         )
     }
 }
@@ -459,14 +464,14 @@ private fun ScreenshotPairBonding() {
 // ---------------------------------------------------------------------------
 
 @PreviewLightDark
-@Preview(name = "Settings", showSystemUi = true, widthDp = 412, heightDp = 915)
+@Preview(name = "Settings – root", showSystemUi = true, widthDp = 412, heightDp = 915)
 @PreviewTest
 @Composable
 private fun ScreenshotSettings() {
     PreviewSettings(previewState(connectionState = ConnectionState.Ready, gps = previewGps))
 }
 
-@Preview(name = "Settings – empty + banner", showSystemUi = true, widthDp = 412, heightDp = 915)
+@Preview(name = "Settings – root, empty + banner", showSystemUi = true, widthDp = 412, heightDp = 915)
 @PreviewTest
 @Composable
 private fun ScreenshotSettingsEmpty() {
@@ -476,16 +481,82 @@ private fun ScreenshotSettingsEmpty() {
     )
 }
 
-@Preview(name = "Settings – approximate location", showSystemUi = true, widthDp = 412, heightDp = 915)
+@Preview(name = "Settings – Cameras", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotSettingsCameras() {
+    PreviewSettings(
+        previewState(connectionState = ConnectionState.Ready, gps = previewGps),
+        page = SettingsPage.Cameras
+    )
+}
+
+@Preview(name = "Settings – Cameras, empty", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotSettingsCamerasEmpty() {
+    PreviewSettings(
+        previewState(cameras = emptyList(), fixedDeviceId = "445D4B24"),
+        page = SettingsPage.Cameras
+    )
+}
+
+@Preview(name = "Settings – Connection & sync", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotSettingsConnection() {
+    PreviewSettings(
+        previewState(connectionState = ConnectionState.Ready, gps = previewGps),
+        page = SettingsPage.Connection
+    )
+}
+
+@Preview(name = "Settings – Location", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotSettingsLocation() {
+    PreviewSettings(
+        previewState(connectionState = ConnectionState.Ready, gps = previewGps),
+        page = SettingsPage.Location
+    )
+}
+
+@Preview(name = "Settings – Map", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotSettingsMap() {
+    PreviewSettings(
+        previewState(connectionState = ConnectionState.Ready, gps = previewGps),
+        page = SettingsPage.Map
+    )
+}
+
+@Preview(name = "Settings – Background & permissions, approximate", showSystemUi = true, widthDp = 412, heightDp = 915)
 @PreviewTest
 @Composable
 private fun ScreenshotSettingsApproximate() {
     PreviewSettings(
         previewState(connectionState = ConnectionState.Ready, gps = previewGps),
+        page = SettingsPage.BackgroundPermissions,
+        batteryExempt = false,
         permissionStatus = PermissionStatus(
             location = LocationPermission.CoarseOnly,
-            notifications = true
+            notifications = false
         )
+    )
+}
+
+@Preview(name = "Settings – Advanced", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotSettingsAdvanced() {
+    PreviewSettings(
+        previewState(
+            connectionState = ConnectionState.Ready,
+            gps = previewGps,
+            fixedDeviceId = "445D4B24"
+        ),
+        page = SettingsPage.Advanced
     )
 }
 
