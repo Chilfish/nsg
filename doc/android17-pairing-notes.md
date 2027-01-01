@@ -232,3 +232,86 @@ kept their pairing records, so the next install had to delete both sides and pai
 - **Caveat**: pairings created by older builds with a random controller identity cannot be
   reconstructed after an uninstall; they need one fresh pairing (or a restored backup) before
   the stable identity applies.
+
+---
+
+## 8. Upstream PR #33 merge (Android 17 BLE scanning and pairing fixes)
+
+Cherry-picked from [`hurui200320/nsg#33`](https://github.com/hurui200320/nsg/pull/33)
+(`fix(android): adapt BLE scanning for Android 17, fix pairing bugs, and refresh docs`).
+The local fork has diverged in several areas, so only the changes that fit the local
+architecture were taken; the rest was intentionally skipped.
+
+### 8.1 Merged
+
+- **Android 17 BLE scan policy**
+  - `BleHelpers.isAndroid17OrHigher()`, `BleHelpers.reconnectScanConfigFor()` and
+    `ReconnectScanConfig` centralise the scan settings: `BALANCED` with immediate reports on
+    Android 16 and below or while the screen is on, and `LOW_POWER` on Android 17+ with the
+    screen off (5 s offloaded batching when the adapter supports it, otherwise immediate
+    reports).
+  - Reconnect scans apply that config and re-evaluate it when the screen turns on or off
+    (2 s debounced receiver, Android 17+ only) so the app stays inside the per-app
+    screen-off scan allowance.
+  - Scan failures are classified (`ALREADY_STARTED`, `REGISTRATION_FAILED`, `INTERNAL_ERROR`,
+    `FEATURE_UNSUPPORTED`, `OUT_OF_HARDWARE_RESOURCES`, `SCANNING_TOO_FREQUENTLY`) with
+    user-facing messages. Errors 2, 5 and 6 abort the reconnect retry and surface an error
+    state; 2 and 5 also show an "open Bluetooth settings" button.
+  - Stale callbacks and jobs from a previous scan are stopped/cancelled before any new scan
+    (pairing, reconnect, auto-extract), and `BluetoothLeScanner` is looked up dynamically
+    instead of being cached across adapter resets.
+  - Auto-extract scan uses a Nikon manufacturer (`0x0399`) filter with `SCAN_MODE_BALANCED`
+    to avoid exhausting the Android 17 scan allowance.
+- **Autonomous re-pairing (Android 17)**
+  - `BluetoothDevice.ACTION_PAIRING_REQUEST` / `ACTION_BOND_STATE_CHANGED` inspect the
+    `PAIRING_CONTEXT` extra. When the system is repairing a lost bond for us
+    (`PAIRING_CONTEXT_REPAIRING`), the app logs progress, does not show the passkey prompt,
+    and waits up to 90 s without starting classic discovery. A failed autonomous repair is
+    reported instead of being treated as a user-initiated pairing failure.
+- **SnapBridge auto-extraction state machine**
+  - `onAutoExtractCameraFound()` now sets `autoExtractActive = true`; candidates are ordered
+    by proximity to the SnapBridge install time or the current time
+    (`prioritizeAutoExtractCandidates`), testing both original install and recent clear-data
+    windows first.
+  - Candidate advancement is guarded by a single `autoExtractAdvanceJob`, and the queue is
+    cleared when a candidate is accepted or the session is torn down. Disconnects and
+    errors during extraction advance to the next candidate with an explicit log; an MTU
+    request failure is ignored instead of burning a candidate.
+  - Rejected stage-1 writes and disconnects schedule the next candidate through the same
+    path instead of racing separate coroutines.
+- **Pairing / connection hardening**
+  - `handlePairIndication` rejects malformed pairing messages that are not 17 bytes instead
+    of decoding garbage.
+  - Camera names are preserved from the saved record or the scan result when
+    `BluetoothDevice.name` is blank.
+  - If the camera advertises a device ID that differs from the configured fixed ID, a log
+    hint suggests re-extracting the ID.
+- **Service / UI hardening**
+  - `ensureServiceStarted()` always (re)starts the foreground service instead of trusting a
+    stale `startedService` flag.
+  - GEO writes enter `Busy` and arm a 10 s timeout that falls back to `Ready` with a log if
+    no write callback arrives; the timeout is cancelled on completion/disconnect.
+  - `openAppSettings()` and the battery optimisation settings fallback wrap
+    `startActivity` in `try/catch` so missing activities do not crash.
+  - Removed the hard-coded emoji from the auto-extract success log.
+- **Tests**
+  - Added `BleHelpersTest` cases for scan failure classification, reset/abort flags,
+    autonomous repairing context detection, candidate prioritisation, Android 17 detection
+    and reconnect scan config selection.
+
+### 8.2 Intentionally not merged
+
+| PR change | Reason |
+|---|---|
+| Full `PermissionHandler` rewrite | The local fork already has its own permission flow (`askedOnce`, `ON_RESUME` re-check, `openAppSettings`); only the `try/catch` fix was taken. |
+| `SavedCameraDialog`, advanced-settings refresh, `status_service_running` string | These screens/strings do not exist in the local fork. |
+| PR's 20-minute periodic reconnect-scan restart model | The local fork scans for a manual "connect now" with a 20 s timeout; only the Android 17 scan mode/batching policy was adopted, and `periodicRestart` is kept as part of the shared config for future use. |
+| README wording and version bump | Local docs are already at the 1.1.0 layout; no restructuring needed. |
+
+### 8.3 Verification
+
+- `./gradlew :app:testDebugUnitTest --no-daemon` passes, including the new `BleHelpersTest`
+  cases.
+- On-device verification of Android 17 off-screen scanning and autonomous re-pairing still
+  requires a physical API 37 device; the state machine changes are covered by unit tests and
+  log inspection only.

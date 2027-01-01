@@ -18,7 +18,10 @@ sealed class ConnectionState {
     data object Bonding : ConnectionState()
     data object Ready : ConnectionState()
     data object Busy : ConnectionState()
-    data class Error(val reason: String) : ConnectionState()
+    data class Error(
+        val reason: String,
+        val suggestBluetoothSettings: Boolean = false
+    ) : ConnectionState()
 
     /** Human-friendly status line, used by the notification and as a fallback label. */
     fun label(context: Context): String = when (this) {

@@ -66,6 +66,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
     private var keepAliveJob: Job? = null
     private var reconnectJob: Job? = null
     private var retryJob: Job? = null
+    private var geoTimeoutJob: Job? = null
 
     private var locationManager: LocationManager? = null
     private var lastLocation: Location? = null
@@ -325,7 +326,10 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         }
     }
 
-    override fun onGeoWriteCompleted() = Unit
+    override fun onGeoWriteCompleted() {
+        geoTimeoutJob?.cancel()
+        geoTimeoutJob = null
+    }
 
     // -------------------------------------------------------------------------
     // Public commands
@@ -470,6 +474,8 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         wakeProbeRetries = 0
         lastActivityAt = 0L
         retryJob?.cancel()
+        geoTimeoutJob?.cancel()
+        geoTimeoutJob = null
         serviceScope.launch {
             if (userInitiated) stopWatchingForCamera()
             pairingSession.disconnect()
@@ -496,7 +502,9 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
             } else {
                 val payload = GeoPayloadGenerator.buildFake()
                 pairingSession.writeGeo(payload)
+                updateServiceState(ConnectionState.Busy)
                 logEvent(getString(R.string.gps_sent_fallback_no_fix))
+                scheduleGeoWriteTimeout()
             }
         }
     }
@@ -730,10 +738,23 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         lastSentLocation = location
         lastSentTime = System.currentTimeMillis()
         _gpsState.update { it.copy(lastSentTime = lastSentTime) }
+        updateServiceState(ConnectionState.Busy)
         logEvent(getString(R.string.log_gps_sent_coords, location.latitude, location.longitude))
+        scheduleGeoWriteTimeout()
         if (forceMilestone || !locationMilestoneSentForConnection) {
             locationMilestoneSentForConnection = true
             milestone(ActivityKind.Location, getString(R.string.milestone_location_sent))
+        }
+    }
+
+    private fun scheduleGeoWriteTimeout() {
+        geoTimeoutJob?.cancel()
+        geoTimeoutJob = serviceScope.launch {
+            delay(10_000)
+            if (state.value is ConnectionState.Busy) {
+                updateServiceState(ConnectionState.Ready)
+                logEvent(getString(R.string.log_gps_write_timeout))
+            }
         }
     }
 
