@@ -8,6 +8,7 @@
     <string name="action_delete">删除</string>
     <string name="action_connect">连接</string>
     <string name="action_disconnect">断开连接</string>
+    <string name="action_turn_off_gps">关闭 GPS</string>
     <string name="action_unset_default">取消默认</string>
     <string name="action_set_default">设为默认</string>
     <string name="action_auto_extract_id">自动获取 ID</string>
@@ -35,6 +36,8 @@
     <string name="notif_sending_location">正在把位置发给 %1$s</string>
     <string name="notif_connecting_to">正在连接 %1$s…</string>
     <string name="notif_syncing">正在准备…</string>
+    <string name="notif_gps_only_title">定位追踪已开启</string>
+    <string name="notif_gps_only_no_camera">未连接相机</string>
 
     <!-- Connection status, friendly -->
     <string name="status_idle">等待相机开机</string>
@@ -208,6 +211,7 @@
     <string name="settings_auto_connect_body"></string>
     <string name="settings_sync_clock_title">设置相机时间</string>
     <string name="settings_sync_clock_body"></string>
+    <string name="settings_gps_title">启用 GPS</string>
     <string name="settings_location_refresh_title">位置更新频率</string>
     <string name="settings_location_refresh_body"></string>
     <string name="settings_location_refresh_power_saver">省电</string>
@@ -378,6 +382,7 @@
     <string name="log_set_startup_default">已把 %1$s 设为启动默认</string>
     <string name="log_deleted_camera">已删除 %1$s</string>
     <string name="log_gps_sending_coords">正在发送位置（%1$.5f, %2$.5f）</string>
+    <string name="log_gps_off_cannot_send">定位已关闭，无法发送 GPS</string>
     <string name="log_gps_write_timeout">GPS 写入超时，等待重新连接</string>
     <string name="log_gps_write_success">位置已发送</string>
     <string name="log_no_location_source">没有可用的定位来源</string>
