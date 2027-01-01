@@ -186,10 +186,28 @@
 
     <!-- Settings -->
     <string name="settings_title">设置</string>
+    <string name="settings_group_camera">相机</string>
+    <string name="settings_group_app">应用</string>
+    <string name="settings_page_background_permissions">后台与权限</string>
+    <string name="settings_page_advanced">高级</string>
     <string name="settings_section_camera">连接与同步</string>
     <string name="settings_section_location">位置</string>
     <string name="settings_section_background">后台运行</string>
     <string name="settings_section_about">关于</string>
+    <string name="settings_summary_cameras_connected">已连接 %1$s</string>
+    <plurals name="settings_summary_cameras_count">
+        <item quantity="other">已保存 %1$d 台相机</item>
+    </plurals>
+    <string name="settings_summary_connection">自动连接 %1$s · 设置时间 %2$s</string>
+    <string name="settings_summary_location">GPS 开启 · %1$s · ±%2$d 米</string>
+    <string name="settings_summary_location_off">GPS 已关闭</string>
+    <string name="settings_summary_map_on">地图预览开启 · %1$s</string>
+    <string name="settings_summary_map_off">地图预览关闭 · %1$s</string>
+    <string name="settings_summary_permissions">%1$s · %2$s · %3$s</string>
+    <string name="settings_summary_advanced_default">默认身份</string>
+    <string name="settings_summary_advanced_custom">自定义身份 · %1$s</string>
+    <string name="settings_summary_about">版本 %1$s · 源码托管于 GitHub</string>
+    <string name="settings_events_title">事件日志</string>
     <string name="settings_about_open">关于本应用</string>
     <string name="settings_about_open_body">版本、链接和开源许可</string>
     <string name="settings_auto_connect_title">自动连接</string>

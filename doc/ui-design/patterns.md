@@ -12,7 +12,7 @@ Decide the screen's question first; pick content by that question, not by the da
 | Home | How is my camera right now? | Connect / Disconnect / Wake camera / Sync clock & location |
 | Map | Where am I on the map right now? | Recenter map |
 | Pair | How do I get a camera paired? | Choose a camera / Search again / Done |
-| Settings | Which behavior do I change? | Camera management, switches, permission entries |
+| Settings | Which behavior do I change? | Category hub → Cameras, Connection & sync, Location, Map, Background & permissions, Advanced, About |
 | Camera details (sheet) | What are all the facts about this camera? | Reset pairing |
 | About | Which version is this, where is the source, and is there a newer release? | Check / Download / Install update |
 
@@ -33,8 +33,9 @@ Scaffold(contentPadding = padding) {          // insets from the system
 - No `TopAppBar`. The header is a plain `Row`: a `FilledTonalIconButton` for back/close/settings and
   the page title at `headlineLarge` SemiBold, 12dp apart.
 - Home: title "Your camera" (`home_title`) on the left, `FilledTonalIconButton(Settings)` on the
-  right. Settings: back button + "Settings". Pair: close button + "Pair a camera". Map: back button
-  + "Location map".
+  right. Settings root: back button + "Settings". Settings subpages: back button + the subpage
+  title (same `SettingsHeader` skeleton, back pops to the root). Pair: close button + "Pair a
+  camera". Map: back button + "Location map".
 - The camera name on Home is `headlineMedium` inside the hero, right under the status pill; it
   replaces a section title — no extra label above the card says what it is.
 - The page-level scroll and width cap are inside `ScreenColumn`; screens do not add their own
@@ -45,7 +46,7 @@ Scaffold(contentPadding = padding) {          // insets from the system
 | Type | Screens | Structure |
 | --- | --- | --- |
 | Status hub | Home | One hero card + map preview + info tiles + activity + banner |
-| Management list | Settings | Section title + one card per section |
+| Settings hub + subpages | Settings | Grouped category cards of navigation rows (hub); one focused section card per subpage |
 | Map | Map | Header + full-screen interactive map with recenter action |
 | Wizard | Pair | Header + stage content with `AnimatedContent` |
 | Details sheet | Camera details | Header row + grouped cards + destructive action |
@@ -141,22 +142,44 @@ Map page (`MapScreen`):
   current fix.
 - Same marker, problem-only connectivity chip, no-location overlay and attribution as the preview.
 
-## 5. Settings sections
+## 5. Settings hub and subpages
 
-One `SettingsSection(title)` per card: `titleSmall` + `onSurfaceVariant`, then a 20dp
-`surfaceContainerLow` card. Section spacing 20dp, card spacing 10dp.
+Settings is a two-level stack: a scannable hub of navigation rows and six focused subpages.
 
-| Section | Content |
+### 5.1 Settings root hub
+
+`SettingsPage.Root` renders four `SettingsSection` groups of `SettingsNavRow`s (20dp section
+spacing, 10dp title-to-card spacing):
+
+| Group | Rows (title — live one-line summary) |
 | --- | --- |
-| Cameras | `SavedCameraCard` list (inside the card, not separate cards) + `InCardActionRow` list |
-| Connection & sync | `SettingSwitchRow` Auto connect, `SettingSwitchRow` Set camera clock, `SettingSwitchRow` Use GPS, `LocationRefreshSetting`, `LocationAccuracySetting` |
-| Map | `SettingSwitchRow` Show map preview (`Place`), `MapSourceSetting` segmented picker (OpenFreeMap / AMap / Google) with the selected source's region + coordinate-system description |
-| Background (`Background`) | `SettingStatusRow` Let the app run in the background (`CheckCircle`), Location access (`LocationOn`), Notifications (`Notifications`) |
-| Advanced (no section title; its own card) | `SettingSwitchRow` "Advanced Settings" (`Build`) opens `AnimatedVisibility` with two `OutlinedTextField`s (controller name, controller ID) and a nested collapsible event log (`AutoMirrored.Filled.List`, 36dp `secondaryContainer` badge + `Switch`) |
-| About | Centered `settings_about_body` / `settings_about_text` |
+| Camera (`settings_group_camera`) | **Cameras** — connected camera, saved count or empty text; **Connection & sync** — auto-connect and clock-sync On/Off |
+| Location (`settings_section_location`) | **Location** — GPS on/off, cadence label and accuracy (or "GPS off"); **Map** — map preview on/off and selected source label |
+| App (`settings_group_app`) | **Background & permissions** — background exemption + location + notification status words; **Advanced** — "Default identity" or "Custom identity · <name/ID>" |
+| About (`settings_section_about`) | **About this app** — `Version <version> · Source on GitHub`; opens the existing About screen |
 
-Camera management has no section title either: the Cameras card sits directly under the Settings
-header, and its first state is the empty text `cameras_empty` when nothing is saved.
+`SettingsNavRow`: full-width clickable row, min height **56dp**, padding 16/12, one merged
+accessibility node; 40dp `GlyphBadge` (14dp corners, `secondaryContainer`), 20dp icon; title
+`titleMedium`; summary `bodySmall` `onSurfaceVariant` (one line, ellipsized); trailing 18dp chevron.
+The hub has no toggles, text fields or inline status cards: every row navigates, and its summary
+reflects live state.
+
+### 5.2 Settings subpages
+
+Every subpage uses the shared header skeleton (back button + page title) and `ScreenColumn`
+(20dp spacing), with a single 20dp `surfaceContainerLow` card holding only that category's
+controls. Back (header or system/predictive) returns to the root before leaving for Home.
+
+| Page | Page title | Content |
+| --- | --- | --- |
+| Cameras | `cameras_title` | `SavedCameraCard` list (or `cameras_empty`) inside the card, then `InCardActionRow`s: Add camera; Connect with saved controller ID (only with a fixed ID); Remove pairing data (destructive, only when pairing data exists). Dialogs are unchanged |
+| Connection & sync | `settings_section_camera` | `SettingSwitchRow` Auto connect, Set camera clock |
+| Location | `settings_section_location` | `SettingSwitchRow` Use GPS, `LocationRefreshSetting`, `LocationAccuracySetting` |
+| Map | `settings_section_map` | `SettingSwitchRow` Show map preview (`Place`), `MapSourceSetting` segmented picker (OpenFreeMap / AMap / Google) with the selected source's description |
+| Background & permissions | `settings_page_background_permissions` | `SettingStatusRow` Let the app run in the background (`CheckCircle`), Location access (`LocationOn`), Notifications (`Notifications`); status rows open the system settings or background exemption flow |
+| Advanced | `settings_page_advanced` | `settings_advanced_body` note; `SettingsSection` "Controller identity" with two `OutlinedTextField`s (controller name, controller ID); Event log card with a 56dp disclosure row (`AutoMirrored.Filled.List`, 36dp badge, chevron) expanding the last 30 events inline |
+
+The Cameras card's first state is the empty text `cameras_empty` when nothing is saved.
 
 `SavedCameraCard` (inside the Cameras card, padding 16/12):
 
@@ -168,9 +191,7 @@ header, and its first state is the empty text `cameras_empty` when nothing is sa
    `TextButton` "Stop auto" (or "Cancel" outlined while connecting).
 
 `InCardActionRow`: flat row, padding 16/14, 36dp badge (14dp corners; `errorContainer` when
-destructive), title `titleMedium`, trailing 18dp `KeyboardArrowRight`. Used for Add camera, Connect
-with saved controller ID (when a fixed ID is set), Remove pairing data (destructive, only when
-pairing data exists).
+destructive), title `titleMedium`, trailing 18dp `KeyboardArrowRight`.
 
 Setting rows: title `titleMedium`; a body line only when the title alone cannot say it (empty
 strings are not rendered). `SettingStatusRow` places an animated status word (`animateColorAsState`)
@@ -219,7 +240,8 @@ icon and "Remove pairing data" (text in `error`), opening an `AlertDialog` to co
 ## 8. Accessibility
 
 - Touch targets: buttons ≥ 48dp (52dp on Home, 48dp banner, 44dp minimum within Settings cards);
-  icon buttons are 48dp `IconButton` / `FilledTonalIconButton`; `DetailRow` min height 44dp.
+  Settings hub navigation rows are min 56dp and merge title + summary into one node; icon buttons
+  are 48dp `IconButton` / `FilledTonalIconButton`; `DetailRow` min height 44dp.
 - `DetailRow` merges its label and value into one accessibility node so screen readers announce the
   pair together.
 - Every string from resources (`stringResource`); no literal UI text in composables.

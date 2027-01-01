@@ -101,6 +101,7 @@ class NikonAppFlowTest {
         onAutoConnectChange = { calls += "autoConnect:$it" },
         onSyncClockChange = { calls += "syncClock:$it" },
         onGpsEnabledChange = { calls += "gpsEnabled:$it" },
+        onLocationRefreshChange = { calls += "locationRefresh:${it.storageValue}" },
         onLocationAccuracyChange = { calls += "locationAccuracy:${it.meters}" },
         onMapPreviewChange = { calls += "mapPreview:$it" },
         onMapSourceChange = { calls += "mapSource:${it.id}" },
@@ -191,6 +192,19 @@ class NikonAppFlowTest {
 
     private fun pressBack() {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+    }
+
+    private fun openSettings() {
+        rule.onNodeWithContentDescription(text(R.string.home_settings)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.settings_title)).assertIsDisplayed()
+    }
+
+    private fun openSettingsPage(titleRes: Int) {
+        rule.onNode(hasText(text(titleRes)) and hasClickAction())
+            .performScrollTo()
+            .performClick()
         rule.waitForIdle()
     }
 
@@ -646,19 +660,19 @@ class NikonAppFlowTest {
                 )
             )
         )
-        // Home -> settings -> add camera to enter Pair screen from settings.
-        rule.onNodeWithContentDescription(text(R.string.home_settings)).performClick()
-        rule.waitForIdle()
+        // Home -> settings -> Cameras -> add camera to enter Pair screen from settings.
+        openSettings()
+        openSettingsPage(R.string.cameras_title)
         rule.onNodeWithText(text(R.string.cameras_add)).performClick()
         rule.waitForIdle()
 
         rule.onNodeWithText(text(R.string.pair_already_paired_hint)).assertIsDisplayed()
         rule.onNodeWithText(camera.name).assertIsDisplayed()
 
-        // Closing pair returns to settings, not home.
+        // Closing pair returns to the Settings Cameras page, not home.
         rule.onNodeWithContentDescription(text(R.string.action_close)).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(text(R.string.settings_title)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.cameras_title)).assertIsDisplayed()
     }
 
     // -------------------------------------------------------------------------
@@ -666,7 +680,54 @@ class NikonAppFlowTest {
     // -------------------------------------------------------------------------
 
     @Test
-    fun settings_togglesCamerasAndForgetDialog() {
+    fun settings_rootShowsGroupedCategoriesAndLiveSummaries() {
+        setApp(
+            MainViewModel.UiState(
+                serviceBound = true,
+                savedCameras = listOf(camera),
+                defaultCameraName = camera.name,
+                autoConnect = true,
+                syncClock = true,
+                gpsEnabled = true,
+                showMapPreview = true,
+                mapSource = MapSources.OpenFreeMap
+            )
+        )
+
+        openSettings()
+        // Grouped category cards: Camera, Location, App, About.
+        rule.onNodeWithText(text(R.string.settings_group_camera)).performScrollTo().assertIsDisplayed()
+        rule.onAllNodesWithText(text(R.string.settings_section_location))[0].performScrollTo()
+            .assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.settings_group_app)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.settings_section_about)).performScrollTo().assertIsDisplayed()
+
+        // Live one-line summaries for every navigation row.
+        rule.onNodeWithText(text(R.string.cameras_title)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("1 camera saved").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Auto-connect On · Clock sync On").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("GPS on · Balanced · ±20 m").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Map preview on · OpenFreeMap").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.settings_page_background_permissions)).performScrollTo()
+            .assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.settings_page_advanced)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.settings_summary_advanced_default)).performScrollTo()
+            .assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.settings_about_open)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.settings_summary_about, BuildConfig.VERSION_NAME))
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Summaries follow live state.
+        update { it.copy(autoConnect = false, gpsEnabled = false, showMapPreview = false) }
+        rule.onNodeWithText("Auto-connect Off · Clock sync On").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.settings_summary_location_off)).performScrollTo()
+            .assertIsDisplayed()
+        rule.onNodeWithText("Map preview off · OpenFreeMap").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun settings_camerasConnectDefaultAndForget() {
         setApp(
             MainViewModel.UiState(
                 initialLoadComplete = true,
@@ -678,21 +739,10 @@ class NikonAppFlowTest {
             )
         )
 
-        rule.onNodeWithContentDescription(text(R.string.home_settings)).performClick()
-        rule.waitForIdle()
-        rule.onNodeWithText(text(R.string.settings_title)).assertIsDisplayed()
+        openSettings()
+        openSettingsPage(R.string.cameras_title)
         rule.onNodeWithText(text(R.string.cameras_serial, "MOCK0001")).assertIsDisplayed()
-        // "自动连接" appears both as the camera card badge and as the settings switch title.
         rule.onAllNodesWithText(text(R.string.cameras_default_badge))[0].assertIsDisplayed()
-
-        // Toggle switches: 0 = auto-connect, 1 = sync clock, 2 = GPS.
-        rule.onAllNodes(isToggleable())[0].performClick()
-        rule.onAllNodes(isToggleable())[1].performClick()
-        rule.onAllNodes(isToggleable())[2].performClick()
-        rule.waitForIdle()
-        assert("autoConnect:false" in calls)
-        assert("syncClock:false" in calls)
-        assert("gpsEnabled:false" in calls)
 
         // Make / stop automatic and connect now.
         rule.onNodeWithText(text(R.string.cameras_remove_default)).performClick()
@@ -713,6 +763,31 @@ class NikonAppFlowTest {
     }
 
     @Test
+    fun settings_connectionTogglesAutoConnectAndClockSync() {
+        setApp(
+            MainViewModel.UiState(
+                serviceBound = true,
+                savedCameras = listOf(camera),
+                defaultCameraName = camera.name,
+                autoConnect = true,
+                syncClock = true
+            )
+        )
+
+        openSettings()
+        openSettingsPage(R.string.settings_section_camera)
+        rule.onNodeWithText(text(R.string.settings_auto_connect_title)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.settings_sync_clock_title)).assertIsDisplayed()
+
+        // 0 = auto-connect, 1 = sync clock.
+        rule.onAllNodes(isToggleable())[0].performClick()
+        rule.onAllNodes(isToggleable())[1].performClick()
+        rule.waitForIdle()
+        assert("autoConnect:false" in calls)
+        assert("syncClock:false" in calls)
+    }
+
+    @Test
     fun settings_locationAccuracySelectsThreshold() {
         setApp(
             MainViewModel.UiState(
@@ -723,12 +798,16 @@ class NikonAppFlowTest {
             )
         )
 
-        rule.onNodeWithContentDescription(text(R.string.home_settings)).performClick()
-        rule.waitForIdle()
+        openSettings()
+        openSettingsPage(R.string.settings_section_location)
         rule.onNodeWithText(text(R.string.settings_location_accuracy_title)).assertIsDisplayed()
         rule.onNodeWithText(text(R.string.settings_location_accuracy_50)).performClick()
         rule.waitForIdle()
         assert("locationAccuracy:50" in calls)
+
+        rule.onNodeWithText(text(R.string.settings_location_refresh_realtime)).performClick()
+        rule.waitForIdle()
+        assert("locationRefresh:realtime" in calls)
     }
 
     @Test
@@ -744,8 +823,8 @@ class NikonAppFlowTest {
             )
         )
 
-        rule.onNodeWithContentDescription(text(R.string.home_settings)).performClick()
-        rule.waitForIdle()
+        openSettings()
+        openSettingsPage(R.string.cameras_title)
         rule.onNodeWithText(text(R.string.cameras_pairing_data)).performClick()
         rule.waitForIdle()
         rule.onNodeWithText(text(R.string.cameras_pairing_data_title)).assertIsDisplayed()
@@ -768,25 +847,23 @@ class NikonAppFlowTest {
     }
 
     @Test
-    fun settings_advancedFieldsAndBackNavigation() {
+    fun settings_advancedFieldsEventLogAndBackNavigation() {
         setApp(
             MainViewModel.UiState(
                 initialLoadComplete = true,
                 serviceBound = true,
                 savedCameras = listOf(camera),
-                defaultCameraName = camera.name
+                defaultCameraName = camera.name,
+                lastEvents = listOf("Camera connected", "Location shared with camera")
             )
         )
 
-        rule.onNodeWithContentDescription(text(R.string.home_settings)).performClick()
-        rule.waitForIdle()
-
-        // Fifth toggle expands the Advanced card (0 auto-connect, 1 sync clock, 2 GPS,
-        // 3 show map preview, 4 advanced).
-        rule.onAllNodes(isToggleable())[4].performClick()
-        rule.waitForIdle()
-        rule.onNodeWithText(text(R.string.settings_controller_name_title)).assertIsDisplayed()
-        rule.onNodeWithText(text(R.string.settings_fixed_id_title)).assertIsDisplayed()
+        openSettings()
+        openSettingsPage(R.string.settings_page_advanced)
+        rule.onNodeWithText(text(R.string.settings_controller_name_title)).performScrollTo()
+            .assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.settings_fixed_id_title)).performScrollTo()
+            .assertIsDisplayed()
 
         rule.onAllNodes(hasSetTextAction())[0].performTextInput("MyPhone")
         rule.waitForIdle()
@@ -796,14 +873,26 @@ class NikonAppFlowTest {
         rule.waitForIdle()
         assert(lastFixedId == "445D4B24")
 
-        // Fixed ID button appears only when a fixed ID is configured.
+        // Event log disclosure reveals recent events inline.
+        rule.onNodeWithText(text(R.string.settings_events_title)).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Camera connected").assertIsDisplayed()
+        rule.onNodeWithText("Location shared with camera").assertIsDisplayed()
+
+        // Back arrow returns to the Settings root, then home.
+        rule.onNodeWithContentDescription(text(R.string.cd_back)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.settings_title)).assertIsDisplayed()
+
+        // Fixed ID button appears on Cameras only when a fixed ID is configured.
         update { it.copy(fixedDeviceId = "445D4B24") }
-        rule.onNodeWithText(text(R.string.cameras_fixed_id)).assertIsDisplayed()
-        rule.onNodeWithText(text(R.string.cameras_fixed_id)).performClick()
+        openSettingsPage(R.string.cameras_title)
+        rule.onNodeWithText(text(R.string.cameras_fixed_id)).performScrollTo().performClick()
         rule.waitForIdle()
         assert("connectFixedId" in calls)
 
-        // Back arrow returns home.
+        rule.onNodeWithContentDescription(text(R.string.cd_back)).performClick()
+        rule.waitForIdle()
         rule.onNodeWithContentDescription(text(R.string.cd_back)).performClick()
         rule.waitForIdle()
         rule.onNodeWithText(text(R.string.app_name)).assertIsDisplayed()
@@ -823,21 +912,70 @@ class NikonAppFlowTest {
             )
         )
 
-        rule.onNodeWithContentDescription(text(R.string.home_settings)).performClick()
-        rule.waitForIdle()
+        openSettings()
+        openSettingsPage(R.string.settings_section_location)
         rule.onNodeWithText(text(R.string.settings_gps_title)).assertIsDisplayed()
 
-        // 0 = auto-connect, 1 = sync clock, 2 = GPS.
-        rule.onAllNodes(isToggleable())[2].performClick()
+        // The Location page only carries the GPS switch plus cadence and accuracy.
+        rule.onAllNodes(isToggleable())[0].performClick()
         rule.waitForIdle()
         assert("gpsEnabled:false" in calls)
 
         update { it.copy(gpsEnabled = false) }
-        rule.onAllNodes(isToggleable())[2].performClick()
+        rule.onAllNodes(isToggleable())[0].performClick()
         rule.waitForIdle()
         assert("gpsEnabled:true" in calls)
 
         assert(calls.none { it == "connect:${camera.name}" || it == "disconnect" })
+    }
+
+    @Test
+    fun settings_backgroundPermissionsPageShowsStatuses() {
+        setApp(
+            MainViewModel.UiState(serviceBound = true),
+            batteryExempt = false
+        )
+
+        openSettings()
+        openSettingsPage(R.string.settings_page_background_permissions)
+        rule.onNodeWithText(text(R.string.settings_background_title)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.settings_background_off)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.settings_location_title)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.settings_notifications_title)).assertIsDisplayed()
+
+        rule.onNodeWithText(text(R.string.settings_background_title)).performClick()
+        rule.waitForIdle()
+        assert("allowBackground" in calls)
+    }
+
+    @Test
+    fun settings_backNavigationReturnsToRootBeforeHome() {
+        setApp(
+            MainViewModel.UiState(
+                serviceBound = true,
+                savedCameras = listOf(camera),
+                defaultCameraName = camera.name
+            )
+        )
+
+        openSettings()
+        openSettingsPage(R.string.settings_section_location)
+        rule.onNodeWithText(text(R.string.settings_gps_title)).assertIsDisplayed()
+
+        // Header back pops the subpage to the Settings root.
+        rule.onNodeWithContentDescription(text(R.string.cd_back)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.settings_title)).assertIsDisplayed()
+
+        // System back from a subpage also pops to the root first.
+        openSettingsPage(R.string.settings_section_map)
+        rule.onNodeWithText(text(R.string.settings_map_source_title)).assertIsDisplayed()
+        pressBack()
+        rule.onNodeWithText(text(R.string.settings_title)).assertIsDisplayed()
+
+        // Root system back leaves Settings for Home.
+        pressBack()
+        rule.onNodeWithText(text(R.string.app_name)).assertIsDisplayed()
     }
 
     @Test
@@ -851,11 +989,15 @@ class NikonAppFlowTest {
             )
         )
 
-        rule.onNodeWithContentDescription(text(R.string.home_settings)).performClick()
-        rule.waitForIdle()
+        openSettings()
+        openSettingsPage(R.string.cameras_title)
         rule.onNodeWithText(text(R.string.cameras_add)).performClick()
         rule.waitForIdle()
         rule.onNodeWithText(text(R.string.pair_title)).assertIsDisplayed()
+
+        // Closing Pair returns to Cameras, then back pops to root and Home.
+        pressBack()
+        rule.onNodeWithText(text(R.string.cameras_title)).assertIsDisplayed()
 
         pressBack()
         rule.onNodeWithText(text(R.string.settings_title)).assertIsDisplayed()
@@ -881,7 +1023,7 @@ class NikonAppFlowTest {
 
         rule.onNodeWithContentDescription(text(R.string.home_settings)).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(text(R.string.settings_about_open)).performClick()
+        rule.onNodeWithText(text(R.string.settings_about_open)).performScrollTo().performClick()
         rule.waitForIdle()
 
         rule.onNodeWithText(text(R.string.about_title)).assertIsDisplayed()
@@ -915,7 +1057,7 @@ class NikonAppFlowTest {
     private fun openAbout() {
         rule.onNodeWithContentDescription(text(R.string.home_settings)).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(text(R.string.settings_about_open)).performClick()
+        rule.onNodeWithText(text(R.string.settings_about_open)).performScrollTo().performClick()
         rule.waitForIdle()
     }
 
@@ -979,7 +1121,7 @@ class NikonAppFlowTest {
 
         rule.onNodeWithContentDescription(text(R.string.home_settings)).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(text(R.string.settings_about_open)).performClick()
+        rule.onNodeWithText(text(R.string.settings_about_open)).performScrollTo().performClick()
         rule.waitForIdle()
         rule.onNodeWithText(text(R.string.about_title)).assertIsDisplayed()
 
@@ -1205,16 +1347,16 @@ class NikonAppFlowTest {
             )
         )
 
-        rule.onNodeWithContentDescription(text(R.string.home_settings)).performClick()
-        rule.waitForIdle()
+        openSettings()
+        openSettingsPage(R.string.settings_section_map)
         rule.onNodeWithText(text(R.string.settings_map_preview_title))
             .performScrollTo()
             .assertIsDisplayed()
         rule.onNodeWithText(text(R.string.settings_map_source_title)).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(text(R.string.map_source_openfreemap_desc)).performScrollTo().assertIsDisplayed()
 
-        // Toggle indices: 0 auto-connect, 1 sync clock, 2 GPS, 3 show map preview.
-        rule.onAllNodes(isToggleable())[3].performClick()
+        // The Map page only carries the preview switch and the source picker.
+        rule.onAllNodes(isToggleable())[0].performClick()
         rule.waitForIdle()
         assert("mapPreview:false" in calls)
 

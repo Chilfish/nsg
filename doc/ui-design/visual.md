@@ -99,8 +99,9 @@ dense data does not look bubbly:
 | `extraLarge` | 26dp | The Home hero card only |
 | Circle | full | `StatusPill`, circular icon badges (empty state, sheet header) |
 
-Levels express hierarchy: hero 26 → card 20 → tile/badge 14 → small badge 12 (activity rows, Settings
-`GlyphBadge` for actions uses 14dp). Do not mix more than four radii in one screen.
+Levels express hierarchy: hero 26 → card 20 → tile/badge 14 → small badge 12 (activity rows); all
+Settings badges (hub 40dp, row/action 36dp, camera 44dp) use 14dp corners. Do not mix more than
+four radii in one screen.
 
 ## 3. Spacing
 
@@ -112,12 +113,12 @@ Use the 4dp grid: 2, 4, 6, 8, 10, 12, 16, 20, 24dp.
 | Top of content to first title | 8dp (`ScreenColumn` vertical padding) |
 | Between page sections | 16dp (Home: `ScreenColumn(verticalArrangement = spacedBy(16.dp))`), 20dp (Settings) |
 | Section title to card | 10dp / title row padding `start 4dp, top 16dp, bottom 2dp` (`SectionHeader`) |
-| Between cards | 12dp (Home groups); 10dp (Settings cards) |
+| Between cards | 12dp (Home groups); 10dp (Settings cards); 20dp between Settings groups/pages |
 | Card inner padding | 16dp; info tiles 20dp (label + value); hero 24dp |
 | Icon to text in a row | 12dp |
 | Elements in one row | 8dp; status pills 6dp apart |
 | Title to body | 2–4dp |
-| Button height | 52dp for full-width primary actions on Home; 48dp banner button; 44dp minimum in Settings cards |
+| Button height | 52dp for full-width primary actions on Home; 48dp banner button; 44dp minimum in Settings cards; 56dp minimum on Settings rows (hub navigation, switches, status rows) |
 
 - Max content width 640dp, centered; narrow screens first.
 - Every screen is a single vertical scroll container (`ScreenColumn`); no horizontal scrolling, no
@@ -132,12 +133,13 @@ Use the 4dp grid: 2, 4, 6, 8, 10, 12, 16, 20, 24dp.
 
 | Element | Style | Weight / color |
 | --- | --- | --- |
-| Page title (Home, Settings, Pair) | `headlineLarge` | SemiBold |
+| Page title (Home, Settings root and subpages, Pair) | `headlineLarge` | SemiBold |
 | Hero camera name, empty-state title | `headlineMedium` | SemiBold |
 | Info tile value | `titleLarge` | SemiBold |
 | Row / switch / camera title | `titleMedium` | — |
 | Error reason, discovery step | `titleSmall` | `error` / `onSurfaceVariant` |
 | Body text, settings subtitle | `bodyMedium` | `onSurfaceVariant` for secondary |
+| Settings hub row summary | `bodySmall` | `onSurfaceVariant`, single line, ellipsized |
 | Serial, controller ID, Bluetooth address | `bodySmall` / `bodyMedium` | Monospace (`FontFamily.Monospace`) |
 | Section title | `titleSmall` | `onSurfaceVariant` |
 | Status pill, tile label, activity time | `labelMedium` / `labelSmall` | `onSurfaceVariant` for labels |
@@ -164,10 +166,11 @@ object Motion {
 | Change | API | Spec |
 | --- | --- | --- |
 | Screen switch | `AnimatedContent` in `NikonApp` | Enter `fadeIn` + slide ¼ width, medium decelerate; exit `fadeOut`, short accelerate |
+| Settings page switch | `AnimatedContent` in `SettingsScreen` | Same as screen switch; root → subpage is forward, subpage → root is back |
 | Back gesture | `PredictiveBackHandler` + `graphicsLayer` | `backProgress` 0→1: translate 25% width, scale 0.92, alpha 0.8; cancels on release |
 | Pair stage, discovery stage | `AnimatedContent` | Same enter/exit as screens |
 | Camera list growth | `animateContentSize` | Medium decelerate |
-| Advanced section, event log | `AnimatedVisibility` | `expandVertically` + `fadeIn` (medium decelerate) / `shrinkVertically` + `fadeOut` (short accelerate) |
+| Event log disclosure (Advanced subpage) | `AnimatedVisibility` | `expandVertically` + `fadeIn` (medium decelerate) / `shrinkVertically` + `fadeOut` (short accelerate) |
 | Banner appear | `AnimatedVisibility` | `expandVertically` + `fadeIn` (medium) |
 | Hero and status colors | `animateColorAsState` | `tween(DurationMedium)` |
 | Loading | `AppLoadingIndicator` | M3 Expressive `LoadingIndicator`; inside pills at 14dp |

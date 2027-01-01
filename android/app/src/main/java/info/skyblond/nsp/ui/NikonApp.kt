@@ -83,6 +83,7 @@ fun NikonApp(
     updateState: UpdateSnapshot = UpdateSnapshot()
 ) {
     var screen by rememberSaveable { mutableStateOf(AppScreen.Home) }
+    var settingsPage by rememberSaveable { mutableStateOf(SettingsPage.Root) }
     var pairReturnTo by rememberSaveable { mutableStateOf(AppScreen.Home) }
     var detailsCameraName by rememberSaveable { mutableStateOf<String?>(null) }
     var forward by remember { mutableStateOf(true) }
@@ -101,11 +102,20 @@ fun NikonApp(
         try {
             events.collect { event -> backProgress = event.progress }
             forward = false
-            screen = when (screen) {
-                AppScreen.Pair -> pairReturnTo
-                AppScreen.About -> AppScreen.Settings
-                AppScreen.Map -> AppScreen.Home
-                else -> AppScreen.Home
+            when (screen) {
+                // Settings subpages pop back to the Settings hub before leaving for Home.
+                AppScreen.Settings -> if (settingsPage != SettingsPage.Root) {
+                    settingsPage = SettingsPage.Root
+                } else {
+                    screen = AppScreen.Home
+                }
+                AppScreen.Pair -> screen = pairReturnTo
+                AppScreen.About -> {
+                    settingsPage = SettingsPage.Root
+                    screen = AppScreen.Settings
+                }
+                AppScreen.Map -> screen = AppScreen.Home
+                else -> screen = AppScreen.Home
             }
         } finally {
             backProgress = 0f
@@ -151,6 +161,7 @@ fun NikonApp(
                     batteryExempt = batteryExempt,
                     onOpenSettings = {
                         forward = true
+                        settingsPage = SettingsPage.Root
                         screen = AppScreen.Settings
                     },
                     onOpenPair = {
@@ -181,6 +192,7 @@ fun NikonApp(
                     },
                     onDone = {
                         forward = false
+                        settingsPage = SettingsPage.Root
                         screen = AppScreen.Home
                         actions.onPairCancelled()
                     }
@@ -191,6 +203,7 @@ fun NikonApp(
                     batteryExempt = batteryExempt,
                     onBack = {
                         forward = false
+                        settingsPage = SettingsPage.Root
                         screen = AppScreen.Home
                     },
                     onAddCamera = {
@@ -220,12 +233,18 @@ fun NikonApp(
                     onOpenAbout = {
                         forward = true
                         screen = AppScreen.About
+                    },
+                    page = settingsPage,
+                    onPageChange = { next ->
+                        forward = next != SettingsPage.Root
+                        settingsPage = next
                     }
                 )
 
                 AppScreen.About -> AboutScreen(
                     onBack = {
                         forward = false
+                        settingsPage = SettingsPage.Root
                         screen = AppScreen.Settings
                     },
                     onOpenUrl = { url -> openUrl(url) },

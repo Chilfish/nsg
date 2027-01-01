@@ -73,7 +73,8 @@ decision one hero.
 ## 6. Engineering views
 
 Values that are only meaningful during development (controller ID, event log, fixed device ID) go
-into the collapsible Advanced card in Settings, never on Home or in Camera details' main groups.
+into the Settings → Advanced subpage (with the event log collapsed until opened), never on Home or
+in Camera details' main groups.
 Pairing identifiers (controller ID, Bluetooth address) appear only in Camera details.
 
 ## 7. Relation to other docs
