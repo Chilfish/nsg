@@ -32,8 +32,10 @@ import info.skyblond.nsp.service.LocationQuality
 import info.skyblond.nsp.service.LocationStatus
 import info.skyblond.nsp.service.LocationTransferState
 import info.skyblond.nsp.ui.AppActions
+import info.skyblond.nsp.ui.HomeSkeletonTestTags
 import info.skyblond.nsp.ui.LocalMapConnectivityOverride
 import info.skyblond.nsp.ui.LocalMapRendering
+import info.skyblond.nsp.ui.LocalMapRevealOverride
 import info.skyblond.nsp.ui.LocationMapTestTags
 import info.skyblond.nsp.ui.MainViewModel
 import info.skyblond.nsp.ui.MapRendering
@@ -119,21 +121,25 @@ class NikonAppFlowTest {
 
     private lateinit var updateState: MutableState<UpdateSnapshot>
     private var connectivityOverride: MutableState<MapConnectivityStatus?>? = null
+    private var revealOverride: MutableState<Boolean?>? = null
 
     private fun setApp(
         initial: MainViewModel.UiState,
         batteryExempt: Boolean = true,
         initialUpdate: UpdateSnapshot = UpdateSnapshot(),
-        initialConnectivity: MapConnectivityStatus? = null
+        initialConnectivity: MapConnectivityStatus? = null,
+        initialReveal: Boolean? = null
     ) {
         state = mutableStateOf(initial)
         updateState = mutableStateOf(initialUpdate)
         connectivityOverride = mutableStateOf(initialConnectivity)
+        revealOverride = mutableStateOf(initialReveal)
         rule.setContent {
             NikonSmartGPSTheme(darkTheme = false, dynamicColor = false) {
                 CompositionLocalProvider(
                     LocalMapRendering provides MapRendering.Placeholder,
-                    LocalMapConnectivityOverride provides connectivityOverride?.value
+                    LocalMapConnectivityOverride provides connectivityOverride?.value,
+                    LocalMapRevealOverride provides revealOverride?.value
                 ) {
                     NikonApp(
                         uiState = state.value,
@@ -149,6 +155,11 @@ class NikonAppFlowTest {
 
     private fun updateConnectivity(status: MapConnectivityStatus?) {
         rule.runOnIdle { connectivityOverride?.value = status }
+        rule.waitForIdle()
+    }
+
+    private fun updateReveal(revealed: Boolean?) {
+        rule.runOnIdle { revealOverride?.value = revealed }
         rule.waitForIdle()
     }
 
@@ -190,7 +201,7 @@ class NikonAppFlowTest {
     @Test
     fun emptyHome_showsPairPromptAndBackgroundBanner() {
         setApp(
-            MainViewModel.UiState(serviceBound = true),
+            MainViewModel.UiState(serviceBound = true, initialLoadComplete = true),
             batteryExempt = false
         )
 
@@ -207,9 +218,61 @@ class NikonAppFlowTest {
     }
 
     @Test
+    fun home_coldStartShowsSkeletonUntilFirstSnapshotAndKeepsLoadedAcrossRebind() {
+        setApp(
+            MainViewModel.UiState(serviceBound = false),
+            batteryExempt = false
+        )
+
+        // Cold start: skeleton mirrors Home, real header/banner stay, no map or empty-camera state.
+        rule.onNodeWithTag(HomeSkeletonTestTags.SKELETON).assertIsDisplayed()
+        rule.onNodeWithTag(HomeSkeletonTestTags.HERO).assertIsDisplayed()
+        rule.onNodeWithTag(HomeSkeletonTestTags.MAP).assertIsDisplayed()
+        rule.onNodeWithTag(HomeSkeletonTestTags.TILES).assertIsDisplayed()
+        rule.onNodeWithTag(LocationMapTestTags.MAP).assertDoesNotExist()
+        rule.onNodeWithTag(LocationMapTestTags.MARKER).assertDoesNotExist()
+        rule.onNodeWithText(text(R.string.home_no_camera_title)).assertDoesNotExist()
+        rule.onNodeWithText(text(R.string.app_name)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(text(R.string.home_settings)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.banner_background_title)).assertIsDisplayed()
+
+        // First service snapshot arrives: cameras and GPS state appear together.
+        update {
+            MainViewModel.UiState(
+                serviceBound = true,
+                initialLoadComplete = true,
+                connectionState = ConnectionState.Ready,
+                savedCameras = listOf(camera),
+                defaultCameraName = camera.name,
+                activeCameraName = camera.name,
+                cameraInfo = CameraInfo(model = "Mock Camera", serial = "MOCK0001", batteryPercent = 78),
+                gpsState = GpsState(
+                    status = LocationStatus.Ready,
+                    latitude = 39.9,
+                    longitude = 116.4,
+                    accuracyMeters = 8f
+                )
+            )
+        }
+        rule.onNodeWithTag(HomeSkeletonTestTags.SKELETON).assertDoesNotExist()
+        rule.onNodeWithText(camera.name).assertIsDisplayed()
+        rule.onNodeWithTag(LocationMapTestTags.MAP).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag(LocationMapTestTags.MARKER).assertIsDisplayed()
+
+        // Unbind/rebind on activity stop/start keeps the loaded state; the skeleton never returns.
+        update { it.copy(serviceBound = false) }
+        rule.onNodeWithTag(HomeSkeletonTestTags.SKELETON).assertDoesNotExist()
+        rule.onNodeWithText(camera.name).assertIsDisplayed()
+        update { it.copy(serviceBound = true) }
+        rule.onNodeWithTag(HomeSkeletonTestTags.SKELETON).assertDoesNotExist()
+        rule.onNodeWithText(camera.name).assertIsDisplayed()
+    }
+
+    @Test
     fun connectedHome_syncDisconnectAndDetails() {
         setApp(
             MainViewModel.UiState(
+                initialLoadComplete = true,
                 serviceBound = true,
                 connectionState = ConnectionState.Ready,
                 savedCameras = listOf(camera),
@@ -266,6 +329,7 @@ class NikonAppFlowTest {
     fun cameraDetails_sendNowDisabledReasonsAndUnavailableAltitude() {
         setApp(
             MainViewModel.UiState(
+                initialLoadComplete = true,
                 serviceBound = true,
                 connectionState = ConnectionState.Ready,
                 savedCameras = listOf(camera),
@@ -357,6 +421,7 @@ class NikonAppFlowTest {
     fun home_showsLocationTransferStates() {
         setApp(
             MainViewModel.UiState(
+                initialLoadComplete = true,
                 serviceBound = true,
                 connectionState = ConnectionState.Ready,
                 savedCameras = listOf(camera),
@@ -406,6 +471,7 @@ class NikonAppFlowTest {
     fun idleHome_connectStartsPairingAction() {
         setApp(
             MainViewModel.UiState(
+                initialLoadComplete = true,
                 serviceBound = true,
                 savedCameras = listOf(camera),
                 defaultCameraName = camera.name
@@ -423,6 +489,7 @@ class NikonAppFlowTest {
     fun errorHome_showsReasonAndDetails() {
         setApp(
             MainViewModel.UiState(
+                initialLoadComplete = true,
                 serviceBound = true,
                 connectionState = ConnectionState.Error("Camera disconnected"),
                 savedCameras = listOf(camera),
@@ -441,7 +508,7 @@ class NikonAppFlowTest {
 
     @Test
     fun pairFlow_searchSelectSuccessAndDone() {
-        setApp(MainViewModel.UiState(serviceBound = true))
+        setApp(MainViewModel.UiState(serviceBound = true, initialLoadComplete = true))
 
         rule.onNodeWithText(text(R.string.home_pair_camera)).performClick()
         rule.waitForIdle()
@@ -493,6 +560,7 @@ class NikonAppFlowTest {
     fun pairFlow_errorAllowsRetry() {
         setApp(
             MainViewModel.UiState(
+                initialLoadComplete = true,
                 serviceBound = true,
                 discoveredCameras = listOf(
                     DiscoveredCamera(camera.name, camera.address, null, isNew = true)
@@ -521,6 +589,7 @@ class NikonAppFlowTest {
     fun pairFlow_alreadySavedCameraIsLabelled() {
         setApp(
             MainViewModel.UiState(
+                initialLoadComplete = true,
                 serviceBound = true,
                 savedCameras = listOf(camera),
                 discoveredCameras = listOf(
@@ -551,6 +620,7 @@ class NikonAppFlowTest {
     fun settings_togglesCamerasAndForgetDialog() {
         setApp(
             MainViewModel.UiState(
+                initialLoadComplete = true,
                 serviceBound = true,
                 savedCameras = listOf(camera),
                 defaultCameraName = camera.name,
@@ -597,6 +667,7 @@ class NikonAppFlowTest {
     fun settings_locationAccuracySelectsThreshold() {
         setApp(
             MainViewModel.UiState(
+                initialLoadComplete = true,
                 serviceBound = true,
                 savedCameras = listOf(camera),
                 defaultCameraName = camera.name
@@ -615,6 +686,7 @@ class NikonAppFlowTest {
     fun settings_removePairingDataSelectsOnlyChosenItems() {
         setApp(
             MainViewModel.UiState(
+                initialLoadComplete = true,
                 serviceBound = true,
                 savedCameras = listOf(camera),
                 defaultCameraName = camera.name,
@@ -650,6 +722,7 @@ class NikonAppFlowTest {
     fun settings_advancedFieldsAndBackNavigation() {
         setApp(
             MainViewModel.UiState(
+                initialLoadComplete = true,
                 serviceBound = true,
                 savedCameras = listOf(camera),
                 defaultCameraName = camera.name
@@ -691,6 +764,7 @@ class NikonAppFlowTest {
     fun settings_gpsSwitchTogglesWithoutTouchingCameraConnection() {
         setApp(
             MainViewModel.UiState(
+                initialLoadComplete = true,
                 serviceBound = true,
                 savedCameras = listOf(camera),
                 defaultCameraName = camera.name,
@@ -721,6 +795,7 @@ class NikonAppFlowTest {
     fun settings_systemBackFromAddCameraReturnsToSettings() {
         setApp(
             MainViewModel.UiState(
+                initialLoadComplete = true,
                 serviceBound = true,
                 savedCameras = listOf(camera),
                 defaultCameraName = camera.name
@@ -748,6 +823,7 @@ class NikonAppFlowTest {
     fun settings_aboutOpensDetailsLicencesAndBack() {
         setApp(
             MainViewModel.UiState(
+                initialLoadComplete = true,
                 serviceBound = true,
                 savedCameras = listOf(camera),
                 defaultCameraName = camera.name
@@ -796,7 +872,7 @@ class NikonAppFlowTest {
 
     @Test
     fun about_updateCheckIsManualAndShowsAvailableThenDownload() {
-        setApp(MainViewModel.UiState(serviceBound = true))
+        setApp(MainViewModel.UiState(serviceBound = true, initialLoadComplete = true))
         openAbout()
 
         rule.onNodeWithText(text(R.string.about_update_title)).assertIsDisplayed()
@@ -833,7 +909,7 @@ class NikonAppFlowTest {
 
     @Test
     fun about_updateUpToDateAndFailedStates() {
-        setApp(MainViewModel.UiState(serviceBound = true))
+        setApp(MainViewModel.UiState(serviceBound = true, initialLoadComplete = true))
         openAbout()
 
         updateUpdate { it.copy(check = UpdateUiState.UpToDate("1.0.3")) }
@@ -850,7 +926,7 @@ class NikonAppFlowTest {
 
     @Test
     fun settings_aboutSystemBackReturnsToSettings() {
-        setApp(MainViewModel.UiState(serviceBound = true))
+        setApp(MainViewModel.UiState(serviceBound = true, initialLoadComplete = true))
 
         rule.onNodeWithContentDescription(text(R.string.home_settings)).performClick()
         rule.waitForIdle()
@@ -866,6 +942,7 @@ class NikonAppFlowTest {
     fun home_showsDetailsWhenNotConnected() {
         setApp(
             MainViewModel.UiState(
+                initialLoadComplete = true,
                 serviceBound = true,
                 savedCameras = listOf(camera),
                 defaultCameraName = camera.name,
@@ -891,7 +968,7 @@ class NikonAppFlowTest {
     fun home_mapPreviewShowsMarkerNoLocationAndExpandsToInteractivePage() {
         // Fresh install (no camera, no fix): the preview is still visible with an explicit
         // "No location available" overlay and no marker.
-        setApp(MainViewModel.UiState(serviceBound = true))
+        setApp(MainViewModel.UiState(serviceBound = true, initialLoadComplete = true))
 
         rule.onNodeWithTag(LocationMapTestTags.MAP).performScrollTo().assertIsDisplayed()
         rule.onNodeWithContentDescription(text(R.string.map_expand)).performScrollTo().assertIsDisplayed()
@@ -946,10 +1023,13 @@ class NikonAppFlowTest {
     }
 
     @Test
-    fun home_mapConnectivityBadgeDistinguishesOfflineTileFailureAndAvailable() {
+    fun home_mapConnectivityBadgeShowsOnlyOfflineAndUnavailable() {
         setApp(
             MainViewModel.UiState(
+                initialLoadComplete = true,
                 serviceBound = true,
+                savedCameras = listOf(camera),
+                defaultCameraName = camera.name,
                 gpsState = GpsState(
                     status = LocationStatus.Ready,
                     latitude = 39.9,
@@ -964,17 +1044,98 @@ class NikonAppFlowTest {
 
         // Network path exists but tiles failed: distinct from offline.
         updateConnectivity(MapConnectivityStatus.Unavailable)
+        rule.onNodeWithTag(LocationMapTestTags.CONNECTIVITY_BADGE).assertIsDisplayed()
         rule.onNodeWithText(text(R.string.map_status_unavailable)).assertIsDisplayed()
         rule.onNodeWithText(text(R.string.map_status_offline)).assertDoesNotExist()
 
-        updateConnectivity(MapConnectivityStatus.Available)
-        rule.onNodeWithText(text(R.string.map_status_available)).assertIsDisplayed()
-        rule.onNodeWithText(text(R.string.map_status_unavailable)).assertDoesNotExist()
+        // Healthy or still-loading states render no chip at all.
+        listOf(
+            MapConnectivityStatus.Available,
+            MapConnectivityStatus.Checking,
+            MapConnectivityStatus.Loading
+        ).forEach { status ->
+            updateConnectivity(status)
+            rule.onNodeWithTag(LocationMapTestTags.CONNECTIVITY_BADGE).assertDoesNotExist()
+            rule.onNodeWithText(text(R.string.map_status_unavailable)).assertDoesNotExist()
+            rule.onNodeWithText(text(R.string.map_status_offline)).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun home_mapPreviewRevealWaitsForReadyAndUsesInitialFix() {
+        setApp(
+            MainViewModel.UiState(
+                initialLoadComplete = true,
+                serviceBound = true,
+                connectionState = ConnectionState.Ready,
+                savedCameras = listOf(camera),
+                defaultCameraName = camera.name,
+                activeCameraName = camera.name,
+                gpsState = GpsState(
+                    status = LocationStatus.Ready,
+                    latitude = 39.9,
+                    longitude = 116.4,
+                    accuracyMeters = 8f
+                )
+            ),
+            initialReveal = false
+        )
+
+        // Held behind the neutral placeholder: no fallback view, marker or overlay yet.
+        rule.onNodeWithTag(LocationMapTestTags.MAP).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag(LocationMapTestTags.PLACEHOLDER).assertIsDisplayed()
+        rule.onNodeWithTag(LocationMapTestTags.CONTENT).assertDoesNotExist()
+        rule.onNodeWithTag(LocationMapTestTags.MARKER).assertDoesNotExist()
+        rule.onNodeWithText(text(R.string.map_no_location)).assertDoesNotExist()
+
+        // Ready: the surface reveals with the snapshot fix already placed (no fallback snap).
+        updateReveal(true)
+        rule.onNodeWithTag(LocationMapTestTags.PLACEHOLDER).assertDoesNotExist()
+        rule.onNodeWithTag(LocationMapTestTags.CONTENT).assertIsDisplayed()
+        rule.onNodeWithTag(LocationMapTestTags.MARKER).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.map_no_location)).assertDoesNotExist()
+    }
+
+    @Test
+    fun home_mapPreviewAppliesFixArrivingWhileLoadingBeforeReveal() {
+        setApp(
+            MainViewModel.UiState(
+                initialLoadComplete = true,
+                serviceBound = true,
+                savedCameras = listOf(camera),
+                defaultCameraName = camera.name
+            ),
+            initialReveal = false
+        )
+        rule.onNodeWithTag(LocationMapTestTags.MAP).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag(LocationMapTestTags.PLACEHOLDER).assertIsDisplayed()
+        rule.onNodeWithTag(LocationMapTestTags.MARKER).assertDoesNotExist()
+
+        // Fix arrives while the map is still held; it must not render behind the placeholder.
+        update {
+            it.copy(
+                gpsState = GpsState(
+                    status = LocationStatus.Ready,
+                    latitude = 39.9,
+                    longitude = 116.4,
+                    accuracyMeters = 8f
+                )
+            )
+        }
+        rule.onNodeWithTag(LocationMapTestTags.PLACEHOLDER).assertIsDisplayed()
+        rule.onNodeWithTag(LocationMapTestTags.MARKER).assertDoesNotExist()
+
+        // Reveal applies the queued fix first; the no-location overlay never appears.
+        updateReveal(true)
+        rule.onNodeWithTag(LocationMapTestTags.PLACEHOLDER).assertDoesNotExist()
+        rule.onNodeWithTag(LocationMapTestTags.CONTENT).assertIsDisplayed()
+        rule.onNodeWithTag(LocationMapTestTags.MARKER).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.map_no_location)).assertDoesNotExist()
     }
 
     @Test
     fun home_mapPreviewHiddenWhenSettingDisabled() {
-        setApp(MainViewModel.UiState(serviceBound = true, showMapPreview = false))
+        setApp(MainViewModel.UiState(serviceBound = true, showMapPreview = false, initialLoadComplete = true))
 
         rule.onNodeWithTag(LocationMapTestTags.MAP).assertDoesNotExist()
 
@@ -986,6 +1147,7 @@ class NikonAppFlowTest {
     fun settings_mapSectionTogglesPreviewAndSelectsSource() {
         setApp(
             MainViewModel.UiState(
+                initialLoadComplete = true,
                 serviceBound = true,
                 savedCameras = listOf(camera),
                 defaultCameraName = camera.name,
@@ -1030,6 +1192,7 @@ class NikonAppFlowTest {
     fun mapSourceAmapKeepsNumericCoordinatesInWgs84() {
         setApp(
             MainViewModel.UiState(
+                initialLoadComplete = true,
                 serviceBound = true,
                 connectionState = ConnectionState.Ready,
                 savedCameras = listOf(camera),

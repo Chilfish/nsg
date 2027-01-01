@@ -81,6 +81,22 @@ object MapDisplayCoordinates {
 }
 
 /**
+ * Reveal rules for the map surface. The map stays behind a neutral placeholder until its style is
+ * ready and the first camera position has been applied, or until loading failed (so the error
+ * chip can surface instead of an endless skeleton).
+ */
+object MapRevealPolicy {
+    fun shouldReveal(
+        styleReady: Boolean,
+        initialCameraApplied: Boolean,
+        loadFailed: Boolean = false
+    ): Boolean = loadFailed || (styleReady && initialCameraApplied)
+
+    /** Placeholder rendering has no asynchronous style load; tests may override the reveal state. */
+    fun placeholderRevealed(override: Boolean?): Boolean = override ?: true
+}
+
+/**
  * Camera follow rules shared by preview and expanded map:
  * - the first fix always centers the camera;
  * - the preview (`followFix = true`) recenters on every new fix;

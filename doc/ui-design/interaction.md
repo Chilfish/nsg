@@ -69,6 +69,10 @@ Use `Motion.EmphasizedDecelerate` / `EmphasizedAccelerate` and `DurationShort` (
 - Enter with medium decelerate; exit with short accelerate.
 - Expandable regions (Advanced, event log, banner) use `expandVertically` + `fadeIn` and
   `shrinkVertically` + `fadeOut`.
+- Home's cold-start skeleton to content and the map's placeholder to map reveal are plain fades
+  (`Crossfade` / `fadeIn` + `fadeOut`) with no scale or slide that would move the map. The
+  skeletons themselves are static (no pulse loop), keeping previews and screenshot tests
+  deterministic.
 - State colors (hero container, status word) use `animateColorAsState` with medium duration; no
   sudden color jumps.
 - Loops only for loading (`AppLoadingIndicator`); no decorative or attention-seeking animation.
@@ -102,5 +106,7 @@ Use `Motion.EmphasizedDecelerate` / `EmphasizedAccelerate` and `DurationShort` (
   `detailsCameraName`, `advancedExpanded`, `activityExpanded`) uses `rememberSaveable`.
 - Persistent settings (auto-connect, sync clock, location cadence, spoofed controller ID) live in the
   service layer and are pushed into `UiState`; the UI never keeps its own copy.
+- Home's cold-start gate lives in `MainViewModel.UiState.initialLoadComplete`: it is set only after
+  the first service snapshot is copied and is never cleared by unbind/rebind.
 - Dialogs hold the pending object in `remember { mutableStateOf<T?>(null) }` and are dismissed when
   the object disappears.

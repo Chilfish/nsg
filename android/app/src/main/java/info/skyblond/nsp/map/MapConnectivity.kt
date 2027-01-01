@@ -14,6 +14,13 @@ enum class MapConnectivityStatus {
     Offline,
     Unavailable;
 
+    /**
+     * Only problem states surface a chip; checking, loading and a working map are silent so the
+     * normal map stays free of redundant chrome.
+     */
+    val showsBadge: Boolean
+        get() = this == Offline || this == Unavailable
+
     companion object {
         fun resolve(networkAvailable: Boolean?, loadingState: MapLoadingState): MapConnectivityStatus = when {
             networkAvailable == false -> Offline

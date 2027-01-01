@@ -64,9 +64,11 @@ private fun previewState(
     activity: List<ActivityEvent> = previewActivity,
     gpsEnabled: Boolean = true,
     mapSource: MapSource = MapSources.OpenFreeMap,
-    showMapPreview: Boolean = true
+    showMapPreview: Boolean = true,
+    initialLoadComplete: Boolean = true
 ) = MainViewModel.UiState(
     serviceBound = true,
+    initialLoadComplete = initialLoadComplete,
     connectionState = connectionState,
     savedCameras = cameras,
     discoveredCameras = discovered,
@@ -87,12 +89,14 @@ private fun previewState(
 private fun PreviewApp(
     state: MainViewModel.UiState,
     batteryExempt: Boolean = true,
-    connectivityOverride: MapConnectivityStatus? = null
+    connectivityOverride: MapConnectivityStatus? = null,
+    revealOverride: Boolean? = null
 ) {
     NikonSmartGPSTheme(dynamicColor = false) {
         CompositionLocalProvider(
             LocalMapRendering provides MapRendering.Placeholder,
-            LocalMapConnectivityOverride provides connectivityOverride
+            LocalMapConnectivityOverride provides connectivityOverride,
+            LocalMapRevealOverride provides revealOverride
         ) {
             NikonApp(uiState = state, actions = AppActions(), batteryExempt = batteryExempt)
         }
@@ -102,12 +106,14 @@ private fun PreviewApp(
 @Composable
 private fun PreviewMapPage(
     state: MainViewModel.UiState,
-    connectivityOverride: MapConnectivityStatus? = null
+    connectivityOverride: MapConnectivityStatus? = null,
+    revealOverride: Boolean? = null
 ) {
     NikonSmartGPSTheme(dynamicColor = false) {
         CompositionLocalProvider(
             LocalMapRendering provides MapRendering.Placeholder,
-            LocalMapConnectivityOverride provides connectivityOverride
+            LocalMapConnectivityOverride provides connectivityOverride,
+            LocalMapRevealOverride provides revealOverride
         ) {
             MapScreen(uiState = state, onBack = {})
         }
@@ -166,6 +172,13 @@ private fun PreviewSettings(
 // ---------------------------------------------------------------------------
 // Home
 // ---------------------------------------------------------------------------
+
+@Preview(name = "Home – loading", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotHomeLoading() {
+    PreviewApp(previewState(cameras = emptyList(), initialLoadComplete = false))
+}
 
 @PreviewLightDark
 @Preview(name = "Home – no camera", showSystemUi = true, widthDp = 412, heightDp = 915)
@@ -316,6 +329,16 @@ private fun ScreenshotHomeMapUnavailable() {
     )
 }
 
+@Preview(name = "Home – map loading", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotHomeMapLoading() {
+    PreviewApp(
+        previewState(connectionState = ConnectionState.Ready, gps = previewGps),
+        revealOverride = false
+    )
+}
+
 // ---------------------------------------------------------------------------
 // Map
 // ---------------------------------------------------------------------------
@@ -354,6 +377,16 @@ private fun ScreenshotMapUnavailable() {
     PreviewMapPage(
         previewState(connectionState = ConnectionState.Ready, gps = previewGps),
         connectivityOverride = MapConnectivityStatus.Unavailable
+    )
+}
+
+@Preview(name = "Map – loading", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotMapLoading() {
+    PreviewMapPage(
+        previewState(connectionState = ConnectionState.Ready, gps = previewGps),
+        revealOverride = false
     )
 }
 

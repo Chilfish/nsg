@@ -6,6 +6,10 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,7 +28,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.FilledTonalIconButton
@@ -63,8 +66,10 @@ import info.skyblond.nsp.map.MapConnectivityStatus
 import info.skyblond.nsp.map.MapDisplayCoordinates
 import info.skyblond.nsp.map.MapFix
 import info.skyblond.nsp.map.MapLoadingState
+import info.skyblond.nsp.map.MapRevealPolicy
 import info.skyblond.nsp.map.MapSource
 import info.skyblond.nsp.service.GpsState
+import info.skyblond.nsp.ui.theme.Motion
 
 /** How the map canvas is rendered. Auto uses MapLibre in the app and the placeholder in previews. */
 enum class MapRendering { Auto, MapLibre, Placeholder }
@@ -78,11 +83,19 @@ val LocalMapRendering = staticCompositionLocalOf { MapRendering.Auto }
 /** Deterministic connectivity status for previews and tests; null uses the real monitor. */
 val LocalMapConnectivityOverride = staticCompositionLocalOf<MapConnectivityStatus?> { null }
 
+/**
+ * Forces the placeholder map reveal state in previews/tests (null lets the placeholder render
+ * ready immediately, since there is no style load). MapLibre mode reports its own readiness.
+ */
+val LocalMapRevealOverride = staticCompositionLocalOf<Boolean?> { null }
+
 object LocationMapTestTags {
     const val MAP = "location_map"
     const val MARKER = "location_marker"
     const val CONNECTIVITY_BADGE = "map_connectivity_badge"
     const val NO_LOCATION = "map_no_location"
+    const val PLACEHOLDER = "map_placeholder"
+    const val CONTENT = "map_content"
 }
 
 /** A live location fix from [GpsState], or null when no valid WGS-84 coordinate exists yet. */
@@ -108,10 +121,18 @@ fun LocationMap(
     var loadingState by remember(source.id, rendering) {
         mutableStateOf(if (rendering == MapRendering.Placeholder) MapLoadingState.Loaded else MapLoadingState.Loading)
     }
+    var mapReady by remember(source.id, rendering) {
+        mutableStateOf(rendering != MapRendering.MapLibre)
+    }
     val networkAvailable = rememberNetworkAvailable(enabled = rendering == MapRendering.MapLibre)
     val status = LocalMapConnectivityOverride.current ?: when (rendering) {
         MapRendering.Placeholder, MapRendering.Auto -> MapConnectivityStatus.Available
         MapRendering.MapLibre -> MapConnectivityStatus.resolve(networkAvailable, loadingState)
+    }
+    val revealed = when (rendering) {
+        MapRendering.MapLibre -> mapReady
+        MapRendering.Placeholder, MapRendering.Auto ->
+            MapRevealPolicy.placeholderRevealed(LocalMapRevealOverride.current)
     }
 
     BoxWithConstraints(
@@ -130,33 +151,63 @@ fun LocationMap(
                     recenterKey = recenterKey,
                     viewportWidthDp = viewportWidthDp,
                     onLoadingStateChange = { loadingState = it },
+                    onReadyChange = { mapReady = it },
                     modifier = Modifier.fillMaxSize()
                 )
-                MapRendering.Placeholder, MapRendering.Auto -> PlaceholderMapCanvas(
-                    fix = displayFix,
-                    modifier = Modifier.fillMaxSize()
+                MapRendering.Placeholder, MapRendering.Auto -> if (revealed) {
+                    PlaceholderMapCanvas(
+                        fix = displayFix,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+        }
+        AnimatedVisibility(
+            visible = revealed,
+            enter = fadeIn(tween(Motion.DurationMedium, easing = Motion.EmphasizedDecelerate)),
+            exit = fadeOut(tween(Motion.DurationShort, easing = Motion.EmphasizedAccelerate)),
+            modifier = Modifier.matchParentSize()
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(LocationMapTestTags.CONTENT)
+            ) {
+                if (status.showsBadge) {
+                    MapConnectivityBadge(
+                        status = status,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(12.dp)
+                    )
+                }
+                if (displayFix == null) {
+                    NoLocationOverlay(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(12.dp)
+                    )
+                }
+                AttributionLabel(
+                    attribution = source.attribution,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(8.dp)
                 )
             }
         }
-        MapConnectivityBadge(
-            status = status,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(12.dp)
-        )
-        if (displayFix == null) {
-            NoLocationOverlay(
+        AnimatedVisibility(
+            visible = !revealed,
+            enter = fadeIn(tween(Motion.DurationShort)),
+            exit = fadeOut(tween(Motion.DurationShort, easing = Motion.EmphasizedAccelerate)),
+            modifier = Modifier.matchParentSize()
+        ) {
+            MapSurfaceSkeleton(
                 modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(12.dp)
+                    .fillMaxSize()
+                    .testTag(LocationMapTestTags.PLACEHOLDER)
             )
         }
-        AttributionLabel(
-            attribution = source.attribution,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(8.dp)
-        )
     }
 }
 
@@ -225,21 +276,6 @@ private fun MapConnectivityBadge(
     val content: Color
     val labelRes: Int
     when (status) {
-        MapConnectivityStatus.Checking -> {
-            container = MaterialTheme.colorScheme.surfaceContainerHigh
-            content = MaterialTheme.colorScheme.onSurface
-            labelRes = R.string.map_status_checking
-        }
-        MapConnectivityStatus.Loading -> {
-            container = MaterialTheme.colorScheme.surfaceContainerHigh
-            content = MaterialTheme.colorScheme.onSurface
-            labelRes = R.string.map_status_loading
-        }
-        MapConnectivityStatus.Available -> {
-            container = MaterialTheme.colorScheme.primaryContainer
-            content = MaterialTheme.colorScheme.onPrimaryContainer
-            labelRes = R.string.map_status_available
-        }
         MapConnectivityStatus.Offline -> {
             container = MaterialTheme.colorScheme.tertiaryContainer
             content = MaterialTheme.colorScheme.onTertiaryContainer
@@ -250,6 +286,9 @@ private fun MapConnectivityBadge(
             content = MaterialTheme.colorScheme.onErrorContainer
             labelRes = R.string.map_status_unavailable
         }
+        MapConnectivityStatus.Checking,
+        MapConnectivityStatus.Loading,
+        MapConnectivityStatus.Available -> return
     }
     Surface(
         modifier = modifier.testTag(LocationMapTestTags.CONNECTIVITY_BADGE),
@@ -263,11 +302,9 @@ private fun MapConnectivityBadge(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             when (status) {
-                MapConnectivityStatus.Checking, MapConnectivityStatus.Loading ->
-                    AppLoadingIndicator(size = 12.dp, color = content)
-                MapConnectivityStatus.Available ->
-                    Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(14.dp))
-                MapConnectivityStatus.Offline, MapConnectivityStatus.Unavailable ->
+                MapConnectivityStatus.Offline ->
+                    OfflineGlyph(modifier = Modifier.size(14.dp), tint = content)
+                MapConnectivityStatus.Unavailable ->
                     Icon(Icons.Filled.Warning, contentDescription = null, modifier = Modifier.size(14.dp))
             }
             Text(text = stringResource(labelRes), style = MaterialTheme.typography.labelMedium)

@@ -42,9 +42,11 @@ private fun previewState(
     gps: GpsState = GpsState(),
     discovered: List<DiscoveredCamera> = emptyList(),
     autoConnect: Boolean = true,
-    gpsEnabled: Boolean = true
+    gpsEnabled: Boolean = true,
+    initialLoadComplete: Boolean = true
 ) = MainViewModel.UiState(
     serviceBound = true,
+    initialLoadComplete = initialLoadComplete,
     connectionState = connectionState,
     savedCameras = cameras,
     discoveredCameras = discovered,
@@ -67,6 +69,13 @@ private fun PreviewApp(state: MainViewModel.UiState, batteryExempt: Boolean = tr
     NikonSmartGPSTheme(dynamicColor = false) {
         NikonApp(uiState = state, actions = AppActions(), batteryExempt = batteryExempt)
     }
+}
+
+@PreviewLightDark
+@Preview(name = "Home – loading", showSystemUi = true)
+@Composable
+private fun PreviewHomeLoading() {
+    PreviewApp(previewState(cameras = emptyList(), initialLoadComplete = false))
 }
 
 @PreviewLightDark
