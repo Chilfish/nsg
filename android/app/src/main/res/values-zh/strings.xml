@@ -338,7 +338,9 @@
     <!-- Service / UI log messages (also shown in the diagnostics sheet) -->
     <string name="log_not_ready_cannot_send_gps">尚未就绪，无法发送 GPS</string>
     <string name="gps_sent_manually">位置已发送</string>
-    <string name="gps_sent_fallback_no_fix">还没有定位；已发送占位数据</string>
+    <string name="gps_send_refused_no_fix">未发送位置：正在等待 GPS 定位</string>
+    <string name="gps_send_refused_stale">未发送位置：GPS 定位已过期，正在等待新的定位</string>
+    <string name="gps_send_refused_accuracy">未发送位置：GPS 精度不足（需要误差在 %1$d 米以内）</string>
     <string name="log_time_synced">相机时间已与手机同步</string>
     <string name="log_not_ready_cannot_sync">未连接，无法同步时间</string>
     <string name="camera_found_connecting">%1$s 已开机，正在连接…</string>

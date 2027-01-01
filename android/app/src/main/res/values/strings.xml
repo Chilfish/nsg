@@ -339,7 +339,9 @@
     <!-- Service / UI log messages (also shown in the diagnostics sheet) -->
     <string name="log_not_ready_cannot_send_gps">Not ready - cannot send GPS</string>
     <string name="gps_sent_manually">Location sent</string>
-    <string name="gps_sent_fallback_no_fix">No location yet; sent a placeholder</string>
+    <string name="gps_send_refused_no_fix">Location not sent: waiting for a GPS fix</string>
+    <string name="gps_send_refused_stale">Location not sent: the GPS fix is stale; waiting for a fresh one</string>
+    <string name="gps_send_refused_accuracy">Location not sent: GPS accuracy is too low (needs within %1$d m)</string>
     <string name="log_time_synced">Camera clock set to phone time</string>
     <string name="log_not_ready_cannot_sync">Not connected - cannot sync clock</string>
     <string name="camera_found_connecting">%1$s is on - connecting…</string>

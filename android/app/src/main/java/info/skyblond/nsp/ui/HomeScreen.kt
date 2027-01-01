@@ -64,6 +64,7 @@ import info.skyblond.nsp.data.PairedCamera
 import info.skyblond.nsp.service.ActivityEvent
 import info.skyblond.nsp.service.ActivityKind
 import info.skyblond.nsp.service.ConnectionState
+import info.skyblond.nsp.service.LocationQuality
 import info.skyblond.nsp.ui.theme.Motion
 import java.time.Instant
 import java.time.ZoneId
@@ -457,6 +458,13 @@ private fun HeroDetail(
                         style = MaterialTheme.typography.bodySmall,
                         color = muted
                     )
+                    gps.manualSendRejection?.let { rejection ->
+                        Text(
+                            text = manualSendRejectionText(rejection),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             }
         }
@@ -481,6 +489,16 @@ private fun HeroDetail(
             )
         }
     }
+}
+
+@Composable
+private fun manualSendRejectionText(rejection: LocationQuality.Rejection): String = when (rejection) {
+    LocationQuality.Rejection.NoFix, LocationQuality.Rejection.InvalidCoordinates ->
+        stringResource(R.string.gps_send_refused_no_fix)
+    LocationQuality.Rejection.Stale ->
+        stringResource(R.string.gps_send_refused_stale)
+    LocationQuality.Rejection.AccuracyTooLow ->
+        stringResource(R.string.gps_send_refused_accuracy, LocationQuality.MAX_ACCURACY_METERS.toInt())
 }
 
 @Composable
