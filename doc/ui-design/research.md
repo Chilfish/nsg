@@ -27,7 +27,7 @@
 | Dividers | Use only when spacing fails | No dividers; spacing + tone | [visual.md §6](./visual.md#6-anti-patterns) |
 | Color | Limited hues; semantic colors for state | Dynamic color + deep teal-blue fallback; status table | [visual.md §1](./visual.md#1-color) |
 | Type scale | M3 Expressive scale; weight for emphasis | `Typography()` defaults; SemiBold for titles | [visual.md §4](./visual.md#4-typography) |
-| Spacing | 4dp grid | 20dp screen padding, 16/20dp sections, 12/10dp gaps | [visual.md §3](./visual.md#3-spacing) |
+| Spacing | 4dp grid | 16dp screen padding, 16/20dp sections, 12/10dp gaps | [visual.md §3](./visual.md#3-spacing) |
 | Icons | Use icons for recognition, not decoration | Icon budget, core + custom glyphs | [components.md §3](./components.md#3-icon-budget) |
 | Motion | Motion explains change; Expressive curves | `Motion` constants, predictive back transform | [visual.md §5](./visual.md#5-motion) |
 | Predictive back | Every back-capable surface should preview its destination | `PredictiveBackHandler` with progress-driven transform | [interaction.md §2](./interaction.md#2-predictive-back) |
