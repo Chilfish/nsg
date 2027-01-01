@@ -1650,7 +1650,7 @@ class NikonPairingSession(
                     handleWriteDone(event.uuid, event.status)
                 }
                 is BleEvent.Disconnected -> {
-                    Log.d(TAG, "onEvent: Disconnected")
+                    Log.d(TAG, "onEvent: Disconnected status=${event.status}")
                     subscriptionPhase = false
                     geoWriteInFlight = false
                     pendingGeoAfterWrite = null

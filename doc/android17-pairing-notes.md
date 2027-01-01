@@ -315,3 +315,76 @@ architecture were taken; the rest was intentionally skipped.
 - On-device verification of Android 17 off-screen scanning and autonomous re-pairing still
   requires a physical API 37 device; the state machine changes are covered by unit tests and
   log inspection only.
+
+---
+
+## 9. Upstream PR #34 port (GATT queue hardening)
+
+[`hurui200320/nsg#34`](https://github.com/hurui200320/nsg/pull/34) re-implemented findings from
+this fork's PR #1 for upstream (keeping `minSdk = 24`). Verified against upstream `master`
+(commit `ecb0c5a`): `./gradlew :app:testDebugUnitTest --no-daemon` passes 50/50 tests. Only
+the GATT queue hardening was portable; the rest is either already present in this fork or
+conflicts with its diverged architecture.
+
+### 9.1 Ported
+
+- **`GattOperationQueue`** (pure Kotlin, `ble/GattOperationQueue.kt`): FIFO with a single
+  in-flight slot, bounded retry backoff on stack refusal, `clear()`; covered by
+  `GattOperationQueueTest` (4 tests). `CameraBleManager` now drives its write queue through it
+  instead of the inline `ArrayDeque`/`inFlight` pair.
+- **Operation watchdog**: a dispatched write that never gets its callback is released after
+  8 s instead of wedging the queue; the owning characteristic gets `WriteDone(..., GATT_FAILURE)`
+  (or a failed-subscription report for CCCD) and the next op drains.
+- **Session generation + GATT identity guards**: every callback (`onConnectionStateChange`,
+  `onMtuChanged`, `onServicesDiscovered`, `onDescriptorWrite`, `onCharacteristicChanged`,
+  `onCharacteristicWrite`) runs on the main looper and ignores callbacks from a GATT instance
+  that is no longer current; scheduled retry/watchdog runnables check the generation too.
+- **Payload copying** happens synchronously at enqueue time.
+- **Established-link drops**: `status=19` (`GATT_CONN_TERMINATE_PEER_USER`) and `status=8`
+  (`GATT_CONN_TIMEOUT`) on a connected link now emit `BleEvent.Disconnected(status)` instead of
+  a fatal `BleEvent.Error`; `BleEvent.Disconnected` carries an optional `status` (default 0).
+  The session's existing supervision-drop handling stays as a fallback for other statuses.
+- **Stale GATT cleanup**: all failure/disconnect paths close the `BluetoothGatt` and drop the
+  reference, so a cached instance cannot be reused on the next attempt.
+
+### 9.2 Not ported
+
+| PR change | Reason |
+|---|---|
+| `AutoExtractTracker`, `PairingSessionDecisions`, `PairingSessionStateMachine.kt` extraction | This fork has its own auto-extract queue/rollback (`autoExtractOriginalFixedId`) and pairing flow; the pure-Kotlin split does not map onto it. |
+| `BleHelpers.matchesAutoExtractCamera` / `selectBondedClassicAddress` | This fork already matches by saved camera name/`classicAddress` (`matchesSavedCamera`, `findOwnBondedClassicDevice`); the saved-camera match is intentionally strict. |
+| Bond polling, `ACTION_KEY_MISSING`, `PAIRING_CONTEXT_REPAIRING`, `classicAddress` persistence, `configChanges`, `Executor` location updates | Already in this fork (§2, §4.2, §4.3). |
+| 10 s handshake stage 1-2 timeout | This fork already arms an 8 s timeout after stage 1 is accepted and after stage 3 is written. |
+| Location `hasProvider` migration | The fork's `getProvider(...) != null` check is equivalent for its `minSdk = 33`. |
+| `PermissionHandler` / UI / `strings.xml` / README / version bump | Fork-specific screens and strings; version is already 1.1.0. |
+
+### 9.3 Verification
+
+- `./gradlew :app:testDebugUnitTest --no-daemon`: 104/104 tests pass, including the 4 new
+  `GattOperationQueueTest` cases.
+- No on-device change in behavior is expected except that a stalled GATT write now recovers
+  after 8 s and post-handshake peer disconnects (status 19) are routed as disconnects.
+
+### 9.4 Follow-up fixes after the upstream automated review
+
+Upstream PR #34 received an automated (advisory) review. The port initially carried the same
+issues; they are fixed on this branch:
+
+- **Late callback after the operation watchdog (upstream M1)**: `GattOperationQueue` now
+  completes only the expected in-flight operation (`onCallbackCompleted(expected)` returns null
+  otherwise), `onCharacteristicWrite`/`onDescriptorWrite` match the callback against the
+  in-flight op before cancelling its watchdog, and the watchdog records the abandoned
+  characteristic UUID so its late callback is discarded instead of completing the next op.
+- **Dropped ops reported (upstream m1)**: `onDispatchRefused()`'s exhausted outcome carries the
+  dropped tail and `clear()` returns every cleared op; every dropped operation now emits its
+  own `WriteDone(..., GATT_FAILURE)` (exhausted refusal, disconnected drain, link error and
+  delegate timeout paths).
+- **`maxAttempts` semantics (upstream m2)**: the constant now means total dispatches
+  (initial + retries); with 3, a refusal sequence is 2 retries and the third refusal is
+  exhausted. Logs report the dispatch number accordingly.
+- **Unused characteristic fields (upstream m5)**: `pairCharacteristic` /
+  `not1Characteristic` removed.
+- **MTU callback loss gap (upstream m6)**: a 3 s MTU watchdog falls through to service
+  discovery with the default MTU if `onMtuChanged` never arrives (previously only a `false`
+  return from `requestMtu` did).
+
