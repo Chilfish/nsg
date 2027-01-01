@@ -63,6 +63,17 @@ class SettingsRepository(context: Context) {
     fun setSpoofControllerName(name: String?) {
         prefs.edit()
             .putString(KEY_SPOOF_NAME, name?.takeIf { it.isNotBlank() })
+            .remove(KEY_SPOOF_ADAPTER)
+            .apply()
+    }
+
+    /** Adapter address the stored controller name was generated for (null if unknown/manual). */
+    fun spoofControllerAddress(): String? = prefs.getString(KEY_SPOOF_ADAPTER, null)
+
+    fun setSpoofControllerName(name: String?, adapterAddress: String?) {
+        prefs.edit()
+            .putString(KEY_SPOOF_NAME, name?.takeIf { it.isNotBlank() })
+            .putString(KEY_SPOOF_ADAPTER, adapterAddress?.takeIf { it.isNotBlank() })
             .apply()
     }
 
@@ -133,6 +144,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_DEFAULT_CONNECT = "default_connect_camera"
         private const val KEY_SPOOF_NAME = "spoof_controller_name"
         private const val KEY_FIXED_DEVICE_ID = "fixed_device_id"
+        private const val KEY_SPOOF_ADAPTER = "spoof_controller_adapter"
     }
 }
 
