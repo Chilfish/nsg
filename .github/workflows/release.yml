@@ -2,7 +2,7 @@ name: Release
 
 on:
   push:
-    tags: ['v*']
+    tags: [ 'v*' ]
 
 permissions:
   contents: write
@@ -18,7 +18,7 @@ jobs:
       # $RUNNER_TEMP instead of here.
       NSG_SIGN_RELEASE: "true"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The tag is the version source of truth: it must match versionName in the build
       # script, and versionCode must be a positive integer. A mistyped tag fails here
@@ -57,12 +57,12 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
       - name: Set up Android SDK
-        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
       - name: Install Android 36 platform and build-tools
         run: |
           set -euo pipefail
@@ -154,7 +154,7 @@ jobs:
       # Draft only: the release notes and the final publish are done by hand with gh CLI
       # after the build, so a tag never publishes unreviewed notes.
       - name: Create draft GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
           name: ${{ github.ref_name }}
