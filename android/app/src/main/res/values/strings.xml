@@ -72,6 +72,12 @@
     <string name="home_location_sharing">Sharing your location</string>
     <string name="home_location_locating">Finding your location…</string>
     <string name="home_location_off">Location is off</string>
+    <string name="home_location_services_disabled">Location Services off</string>
+    <string name="home_location_access_denied">Location access denied</string>
+    <string name="home_location_access_needed">Location access needed</string>
+    <string name="home_location_approximate">Approximate location only</string>
+    <string name="home_location_waiting_fix">Waiting for a better fix</string>
+    <string name="home_location_unavailable">Location unavailable</string>
     <string name="home_location_when_connected">Location is shared while connected</string>
     <string name="home_location_last_sent">Last shared %1$s</string>
     <string name="home_location_never_sent">Not shared yet</string>
@@ -105,6 +111,18 @@
     <string name="home_empty_location_body">Every photo carries where you were</string>
     <string name="home_empty_clock_title">Sets the camera clock</string>
     <string name="home_empty_clock_body">Keeps timestamps in sync</string>
+
+    <!-- Location status copy -->
+    <string name="location_hint_waiting">Try moving outdoors.</string>
+    <string name="location_hint_services_disabled">Turn on Location Services in Settings.</string>
+    <string name="location_hint_authorization_denied">Allow location access in Settings.</string>
+    <string name="location_hint_requesting_authorization">Allow location access to send GPS to your camera.</string>
+    <string name="location_hint_accuracy_limited">Enable Precise Location in Settings.</string>
+    <string name="location_rejection_no_fix">Waiting for a GPS fix.</string>
+    <string name="location_rejection_invalid">Waiting for valid GPS coordinates.</string>
+    <string name="location_rejection_stale">Waiting for a fresh GPS fix.</string>
+    <string name="location_rejection_accuracy">Waiting for horizontal accuracy within %1$d m.</string>
+    <string name="location_status_failed">Location failed: %1$s</string>
 
     <!-- Lightweight key-moment hints (shown on Home) -->
     <string name="milestone_camera_on">%1$s is on — connecting</string>
@@ -206,6 +224,8 @@
     <string name="settings_background_body"></string>
     <string name="settings_location_title">Location access</string>
     <string name="settings_location_granted">Allowed</string>
+    <string name="settings_location_approximate">Approximate only</string>
+    <string name="settings_location_approximate_body">Turn on Precise Location in app settings.</string>
     <string name="settings_location_denied">Not allowed</string>
     <string name="settings_notifications_title">Notifications</string>
     <string name="settings_notifications_granted">Allowed</string>
@@ -364,6 +384,7 @@
     <string name="log_no_location_source">No location source available</string>
     <string name="log_location_tracking_enabled">Location tracking enabled (battery saver)</string>
     <string name="log_missing_location_permission">Missing location permission; cannot get GPS</string>
+    <string name="log_location_services_disabled">Location services are disabled</string>
     <string name="log_multiple_cameras_no_default">Multiple cameras saved with no startup default; skipping auto-connect</string>
     <string name="log_service_reconnect">Service restarted; reconnecting %1$s</string>
 

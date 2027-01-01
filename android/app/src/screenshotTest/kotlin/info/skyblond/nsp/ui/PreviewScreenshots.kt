@@ -11,6 +11,9 @@ import info.skyblond.nsp.service.ActivityEvent
 import info.skyblond.nsp.service.ActivityKind
 import info.skyblond.nsp.service.ConnectionState
 import info.skyblond.nsp.service.GpsState
+import info.skyblond.nsp.service.LocationPermission
+import info.skyblond.nsp.service.LocationQuality
+import info.skyblond.nsp.service.LocationStatus
 import info.skyblond.nsp.ui.theme.NikonSmartGPSTheme
 import info.skyblond.nsp.update.DownloadState
 import info.skyblond.nsp.update.UpdateAsset
@@ -30,8 +33,7 @@ private val previewCamera = PairedCamera(
 )
 
 private val previewGps = GpsState(
-    enabled = true,
-    hasFix = true,
+    status = LocationStatus.Ready,
     latitude = 12.3456,
     longitude = 123.4567,
     accuracyMeters = 8f,
@@ -90,7 +92,11 @@ private fun PreviewPair(state: MainViewModel.UiState) {
 }
 
 @Composable
-private fun PreviewSettings(state: MainViewModel.UiState, batteryExempt: Boolean = true) {
+private fun PreviewSettings(
+    state: MainViewModel.UiState,
+    batteryExempt: Boolean = true,
+    permissionStatus: PermissionStatus? = null
+) {
     NikonSmartGPSTheme(dynamicColor = false) {
         SettingsScreen(
             uiState = state,
@@ -111,7 +117,8 @@ private fun PreviewSettings(state: MainViewModel.UiState, batteryExempt: Boolean
             onFixedDeviceIdChange = {},
             onAllowBackground = {},
             onOpenDetails = {},
-            onOpenAbout = {}
+            onOpenAbout = {},
+            permissionStatus = permissionStatus
         )
     }
 }
@@ -171,7 +178,31 @@ private fun ScreenshotHomeLocating() {
     PreviewApp(
         previewState(
             connectionState = ConnectionState.Ready,
-            gps = GpsState(enabled = true, hasFix = false)
+            gps = GpsState(status = LocationStatus.Waiting)
+        )
+    )
+}
+
+@Preview(name = "Home – approximate location", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotHomeApproximate() {
+    PreviewApp(
+        previewState(
+            connectionState = ConnectionState.Ready,
+            gps = previewGps.copy(status = LocationStatus.AccuracyLimited)
+        )
+    )
+}
+
+@Preview(name = "Home – rejected fix", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotHomeRejected() {
+    PreviewApp(
+        previewState(
+            connectionState = ConnectionState.Ready,
+            gps = previewGps.copy(status = LocationStatus.Rejected(LocationQuality.Rejection.Stale))
         )
     )
 }
@@ -257,6 +288,19 @@ private fun ScreenshotSettingsEmpty() {
     PreviewSettings(
         previewState(cameras = emptyList(), fixedDeviceId = "445D4B24"),
         batteryExempt = false
+    )
+}
+
+@Preview(name = "Settings – approximate location", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotSettingsApproximate() {
+    PreviewSettings(
+        previewState(connectionState = ConnectionState.Ready, gps = previewGps),
+        permissionStatus = PermissionStatus(
+            location = LocationPermission.CoarseOnly,
+            notifications = true
+        )
     )
 }
 

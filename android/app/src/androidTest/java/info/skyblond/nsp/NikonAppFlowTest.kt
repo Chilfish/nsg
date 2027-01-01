@@ -22,6 +22,7 @@ import info.skyblond.nsp.data.PairedCamera
 import info.skyblond.nsp.data.PairingDataSelection
 import info.skyblond.nsp.service.ConnectionState
 import info.skyblond.nsp.service.GpsState
+import info.skyblond.nsp.service.LocationStatus
 import info.skyblond.nsp.ui.AppActions
 import info.skyblond.nsp.ui.MainViewModel
 import info.skyblond.nsp.ui.NikonApp
@@ -185,8 +186,7 @@ class NikonAppFlowTest {
                 activeCameraName = camera.name,
                 cameraInfo = CameraInfo(model = "Mock Camera", serial = "MOCK0001", batteryPercent = 78),
                 gpsState = GpsState(
-                    enabled = true,
-                    hasFix = true,
+                    status = LocationStatus.Ready,
                     latitude = 39.9,
                     longitude = 116.4,
                     lastSentTime = 1_767_000_000_000L
