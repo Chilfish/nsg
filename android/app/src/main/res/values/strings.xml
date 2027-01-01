@@ -58,7 +58,7 @@
     <string name="home_camera_waiting">Waiting for camera</string>
     <string name="home_camera_waiting_hint">Switch your camera on and it will connect automatically.</string>
     <string name="home_camera_standby">Camera asleep</string>
-    <string name="home_camera_standby_hint">Half-press the shutter to wake the camera and it will connect; or tap “Wake camera” to wake it over Bluetooth (the screen stays off).</string>
+    <string name="home_camera_standby_hint">Half-press the shutter to wake it, or tap Wake camera.</string>
     <string name="home_wake_camera">Wake camera</string>
     <string name="home_camera_off">Camera off</string>
     <string name="home_no_camera_title">No camera yet</string>
@@ -78,11 +78,9 @@
     <string name="home_clock_synced">Camera clock matches your phone</string>
     <string name="home_clock_syncs_automatically">The camera’s clock is set automatically when it connects.</string>
     <string name="home_battery_low">Camera battery %1$d%%</string>
-    <string name="home_battery">Battery %1$d%%</string>
-    <string name="home_serial">Serial %1$s</string>
     <string name="home_settings">Settings</string>
     <string name="home_how_it_works">How it works</string>
-    <string name="home_how_it_works_body">Pair your camera once. Keep this app in the background. Whenever you switch the camera on, it connects, sets the camera’s clock and shares where you are. While you shoot, your location stays up to date; if the camera dozes off, the app briefly wakes it over Bluetooth, then stops after a while to save battery — half-press the shutter or open the app to pick up again.</string>
+    <string name="home_how_it_works_body">Pair your camera once. Keep this app in the background. Whenever you switch the camera on, it connects, sets the camera’s clock and shares where you are. While you shoot, your location stays up to date. If the camera falls asleep, the app stays quiet and waits; half-press the shutter or tap “Wake camera” to resume.</string>
     <string name="home_error_title">Couldn’t connect</string>
     <string name="home_error_hint">Make sure the camera is on and nearby, then try again.</string>
     <string name="home_try_again">Try again</string>
@@ -90,13 +88,29 @@
     <string name="home_camera_details">Camera details</string>
     <string name="home_advanced_id">Use another controller ID…</string>
     <string name="home_activity_title">Recent activity</string>
+    <string name="home_battery_value">%1$d%%</string>
+    <string name="home_tile_battery">Battery</string>
+    <string name="home_tile_clock">Camera clock</string>
+    <string name="home_tile_updates">Location updates</string>
+    <string name="home_tile_autoconnect">Auto-connect</string>
+    <string name="home_tile_last_shared">Last shared</string>
+    <string name="home_tile_never">Never</string>
+    <string name="home_state_on">On</string>
+    <string name="home_state_off">Off</string>
+    <string name="home_state_synced">Synced</string>
+    <string name="home_empty_auto_title">Connects on power-on</string>
+    <string name="home_empty_auto_body">No need to open this app</string>
+    <string name="home_empty_location_title">Shares your location</string>
+    <string name="home_empty_location_body">Every photo carries where you were</string>
+    <string name="home_empty_clock_title">Sets the camera clock</string>
+    <string name="home_empty_clock_body">Keeps timestamps in sync</string>
 
     <!-- Lightweight key-moment hints (shown on Home) -->
     <string name="milestone_camera_on">%1$s is on — connecting</string>
     <string name="milestone_camera_standby">%1$s is asleep — half-press the shutter to wake it</string>
     <string name="milestone_waking_camera">%1$s is asleep — waking it over Bluetooth…</string>
     <string name="milestone_camera_woken">Camera woken over Bluetooth (screen stays off)</string>
-    <string name="milestone_connected">Connected to %1$s</string>
+    <string name="milestone_connected">Camera connected</string>
     <string name="milestone_clock_synced">Camera clock updated</string>
     <string name="milestone_location_sent">Location shared with camera</string>
     <string name="milestone_disconnected">Camera disconnected — waiting for it to switch on</string>
@@ -135,9 +149,10 @@
     <!-- Cameras list (manage) -->
     <string name="cameras_title">Cameras</string>
     <string name="cameras_add">Add camera</string>
-    <string name="cameras_default_badge">Connects automatically</string>
+    <string name="cameras_default_badge">Default</string>
     <string name="cameras_connect_now">Connect now</string>
-    <string name="cameras_make_default">Make automatic</string>
+    <string name="cameras_make_default">Make default</string>
+    <string name="cameras_stop_auto_short">Stop auto</string>
     <string name="cameras_remove_default">Stop connecting automatically</string>
     <string name="cameras_forget">Forget</string>
     <string name="cameras_fixed_id">Connect with saved controller ID</string>
@@ -151,6 +166,14 @@
     <string name="cameras_reset_pairing_title">Reset pairing?</string>
     <string name="cameras_reset_pairing_body">Removes the saved camera and its Bluetooth pairing so you can start over. You can pair it again right away.</string>
     <string name="cameras_reset_pairing_confirm">Reset</string>
+    <string name="cameras_pairing_data">Remove pairing data</string>
+    <string name="cameras_pairing_data_title">Remove pairing data</string>
+    <string name="cameras_pairing_data_body">Select the records this app saved to remove. Selected cameras also lose their matching Bluetooth bond on this phone. Pairing records on the camera are not touched.</string>
+    <string name="cameras_pairing_data_select_all">Select all</string>
+    <string name="cameras_pairing_data_clear_selection">Clear selection</string>
+    <string name="cameras_pairing_data_fixed_id">Fixed controller ID</string>
+    <string name="cameras_pairing_data_empty">Nothing saved to remove.</string>
+    <string name="cameras_pairing_data_confirm">Remove selected</string>
     <string name="cameras_serial">Serial %1$s</string>
     <string name="cameras_controller_id">Controller ID 0x%1$08X</string>
 
@@ -160,12 +183,14 @@
     <string name="settings_section_location">Location</string>
     <string name="settings_section_background">Background</string>
     <string name="settings_section_about">About</string>
+    <string name="settings_about_open">About this app</string>
+    <string name="settings_about_open_body">Version, links and open source licences</string>
     <string name="settings_auto_connect_title">Connect automatically</string>
-    <string name="settings_auto_connect_body">Connect as soon as your camera is switched on</string>
+    <string name="settings_auto_connect_body"></string>
     <string name="settings_sync_clock_title">Set camera clock</string>
-    <string name="settings_sync_clock_body">Keep the camera’s time in step with your phone</string>
+    <string name="settings_sync_clock_body"></string>
     <string name="settings_location_refresh_title">Location updates</string>
-    <string name="settings_location_refresh_body">How often the camera gets your location while connected</string>
+    <string name="settings_location_refresh_body"></string>
     <string name="settings_location_refresh_power_saver">Power saver</string>
     <string name="settings_location_refresh_balanced">Balanced</string>
     <string name="settings_location_refresh_realtime">Realtime</string>
@@ -177,15 +202,15 @@
     <string name="settings_background_title">Allow background running</string>
     <string name="settings_background_on">Allowed</string>
     <string name="settings_background_off">Not allowed</string>
-    <string name="settings_background_body">Keeps the connection alive while the app is in the background</string>
+    <string name="settings_background_body"></string>
     <string name="settings_location_title">Location access</string>
     <string name="settings_location_granted">Allowed</string>
     <string name="settings_location_denied">Not allowed</string>
     <string name="settings_notifications_title">Notifications</string>
     <string name="settings_notifications_granted">Allowed</string>
     <string name="settings_notifications_denied">Not allowed</string>
-    <string name="settings_advanced_title">Advanced</string>
-    <string name="settings_advanced_body">Only for troubleshooting with another controller ID</string>
+    <string name="settings_advanced_title">Controller identity</string>
+    <string name="settings_advanced_body">Override the controller name or ID the camera sees. Only change these when troubleshooting.</string>
     <string name="settings_controller_name_title">Controller name</string>
     <string name="settings_controller_name_body">Shown to the camera as the phone’s name</string>
     <string name="settings_controller_name_placeholder">Default: nsg-poc</string>
@@ -198,8 +223,38 @@
     <string name="settings_about_body">Nikon Smart GPS %1$s</string>
     <string name="settings_about_text">Shares your phone’s location and clock with Nikon cameras over Bluetooth. Works entirely on the phone.</string>
 
+    <!-- About screen -->
+    <string name="about_title">About</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_summary">Turns a spare phone into a GPS and clock source for Nikon Z cameras over Bluetooth.</string>
+    <string name="about_section_links">Links</string>
+    <string name="about_source_code">Source code</string>
+    <string name="about_source_code_body">github.com/Chilfish/nsg</string>
+    <string name="about_report_issue">Report an issue</string>
+    <string name="about_report_issue_body">github.com/Chilfish/nsg/issues</string>
+    <string name="about_section_license">Licence</string>
+    <string name="about_license">Licence — %1$s</string>
+    <string name="about_license_body">Free software, with the source available on GitHub</string>
+    <string name="about_open_source_licenses">Open source licences</string>
+    <plurals name="about_open_source_licenses_count">
+        <item quantity="one">%1$d library used in this app</item>
+        <item quantity="other">%1$d libraries used in this app</item>
+    </plurals>
+    <string name="about_open_source_licenses_empty">No third-party licences to show.</string>
+    <string name="about_view_project">View project</string>
+    <string name="about_credits">SnapBridge pairing protocol research by gkoh/furble. Nikon and SnapBridge are trademarks of Nikon Corporation; this app is not affiliated with Nikon.</string>
+    <string name="about_disclaimer">Not affiliated with Nikon Corporation.</string>
+
     <!-- Camera details sheet -->
     <string name="details_title">Camera details</string>
+    <string name="details_section_device">From the camera</string>
+    <string name="details_section_pairing">Pairing on this phone</string>
+    <string name="details_section_location">Location</string>
+    <string name="details_coordinates">Coordinates</string>
+    <string name="details_accuracy">±%1$.0f m</string>
+    <string name="details_accuracy_label">Accuracy</string>
+    <string name="details_last_shared">Last shared</string>
+    <string name="details_sent_count">Sent this session</string>
     <string name="details_model">Model</string>
     <string name="details_serial">Serial number</string>
     <string name="details_battery">Battery</string>
@@ -370,4 +425,8 @@
     <string name="log_camera_not_in_pairing_mode">Camera %1$s was not advertising for pairing. Put it in pairing mode (Smartphone connection) and try again</string>
     <string name="log_fixed_identity_invalid">No valid fixed device ID (8 or 16 hex digits); set it in Advanced settings</string>
     <string name="log_fixed_identity_connected">Connected with the fixed device ID (not saved; add it via Connect saved next time)</string>
+    <string name="log_pairing_data_removed">Removed selected pairing data from this phone</string>
+    <string name="log_recovery_scanning">Looking for a previously paired camera...</string>
+    <string name="log_recovery_found">Recovered previously paired camera %1$s; reconnecting</string>
+    <string name="log_recovery_not_found">No previously paired camera found</string>
 </resources>

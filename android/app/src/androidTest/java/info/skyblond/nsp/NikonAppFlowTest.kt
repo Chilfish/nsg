@@ -4,7 +4,10 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -16,11 +19,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import info.skyblond.nsp.ble.CameraInfo
 import info.skyblond.nsp.data.DiscoveredCamera
 import info.skyblond.nsp.data.PairedCamera
+import info.skyblond.nsp.data.PairingDataSelection
 import info.skyblond.nsp.service.ConnectionState
 import info.skyblond.nsp.service.GpsState
 import info.skyblond.nsp.ui.AppActions
 import info.skyblond.nsp.ui.MainViewModel
 import info.skyblond.nsp.ui.NikonApp
+import info.skyblond.nsp.ui.readDependencies
 import info.skyblond.nsp.ui.theme.NikonSmartGPSTheme
 import org.junit.Rule
 import org.junit.Test
@@ -50,6 +55,7 @@ class NikonAppFlowTest {
     private val calls = mutableListOf<String>()
     private var lastSpoofName: String? = null
     private var lastFixedId: String? = null
+    private var lastRemoval: PairingDataSelection? = null
 
     private lateinit var state: MutableState<MainViewModel.UiState>
 
@@ -65,6 +71,10 @@ class NikonAppFlowTest {
         onSetDefault = { calls += "setDefault:${it.name}" },
         onDelete = { calls += "delete:${it.name}" },
         onResetPairing = { calls += "resetPairing" },
+        onRemovePairingData = {
+            lastRemoval = it
+            calls += "removePairingData"
+        },
         onConnectWithFixedId = { calls += "connectFixedId" },
         onAutoConnectChange = { calls += "autoConnect:$it" },
         onSyncClockChange = { calls += "syncClock:$it" },
@@ -153,8 +163,8 @@ class NikonAppFlowTest {
 
         rule.onNodeWithText(camera.name).assertIsDisplayed()
         rule.onNodeWithText(text(R.string.home_camera_connected)).assertIsDisplayed()
-        rule.onNodeWithText(text(R.string.home_battery, 78)).assertIsDisplayed()
-        rule.onNodeWithText(text(R.string.home_serial, "MOCK0001")).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.home_tile_battery)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.home_battery_value, 78)).assertIsDisplayed()
         rule.onNodeWithText(text(R.string.home_location_sharing)).assertIsDisplayed()
 
         rule.onNodeWithText(text(R.string.home_sync_now)).performClick()
@@ -369,6 +379,41 @@ class NikonAppFlowTest {
     }
 
     @Test
+    fun settings_removePairingDataSelectsOnlyChosenItems() {
+        setApp(
+            MainViewModel.UiState(
+                serviceBound = true,
+                savedCameras = listOf(camera),
+                defaultCameraName = camera.name,
+                spoofName = "Mock_Controller_0001",
+                fixedDeviceId = "445D4B24"
+            )
+        )
+
+        rule.onNodeWithContentDescription(text(R.string.home_settings)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.cameras_pairing_data)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.cameras_pairing_data_title)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.cameras_pairing_data_confirm)).assertIsNotEnabled()
+
+        rule.onNode(hasText(camera.name) and hasClickAction()).performClick()
+        rule.onNode(hasText(text(R.string.cameras_pairing_data_fixed_id)) and hasClickAction())
+            .performClick()
+        rule.onNodeWithText(text(R.string.cameras_pairing_data_confirm)).performClick()
+        rule.waitForIdle()
+
+        assert(
+            lastRemoval == PairingDataSelection(
+                cameraNames = setOf(camera.name),
+                removeControllerName = false,
+                removeFixedId = true
+            )
+        )
+        assert("removePairingData" in calls)
+    }
+
+    @Test
     fun settings_advancedFieldsAndBackNavigation() {
         setApp(
             MainViewModel.UiState(
@@ -429,6 +474,63 @@ class NikonAppFlowTest {
 
         pressBack()
         rule.onNodeWithText(text(R.string.home_title)).assertIsDisplayed()
+    }
+
+    // -------------------------------------------------------------------------
+    // About
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun settings_aboutOpensDetailsLicencesAndBack() {
+        setApp(
+            MainViewModel.UiState(
+                serviceBound = true,
+                savedCameras = listOf(camera),
+                defaultCameraName = camera.name
+            )
+        )
+
+        rule.onNodeWithContentDescription(text(R.string.home_settings)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.settings_about_open)).performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithText(text(R.string.about_title)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.app_name)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.about_source_code)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.about_report_issue)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.about_license, "GNU AGPL-3.0-only")).assertIsDisplayed()
+
+        // Expanding the list reveals one row per dependency from res/raw/dependencies.json.
+        val dependencies = rule.activity.resources.let { readDependencies(it) }
+        assert(dependencies.isNotEmpty())
+        rule.onNodeWithText(text(R.string.about_open_source_licenses)).performClick()
+        rule.waitForIdle()
+        dependencies.forEach { dependency ->
+            rule.onNodeWithText(dependency.name).assertIsDisplayed()
+        }
+
+        // Back arrow returns to Settings, then to Home.
+        rule.onNodeWithContentDescription(text(R.string.cd_back)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.settings_title)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(text(R.string.cd_back)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.home_title)).assertIsDisplayed()
+    }
+
+    @Test
+    fun settings_aboutSystemBackReturnsToSettings() {
+        setApp(MainViewModel.UiState(serviceBound = true))
+
+        rule.onNodeWithContentDescription(text(R.string.home_settings)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.settings_about_open)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.about_title)).assertIsDisplayed()
+
+        pressBack()
+        rule.onNodeWithText(text(R.string.settings_title)).assertIsDisplayed()
     }
 
     @Test

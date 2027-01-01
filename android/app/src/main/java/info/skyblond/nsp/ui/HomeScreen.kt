@@ -1,54 +1,71 @@
 package info.skyblond.nsp.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import info.skyblond.nsp.R
 import info.skyblond.nsp.data.PairedCamera
 import info.skyblond.nsp.service.ActivityEvent
 import info.skyblond.nsp.service.ActivityKind
 import info.skyblond.nsp.service.ConnectionState
+import info.skyblond.nsp.ui.theme.Motion
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     uiState: MainViewModel.UiState,
@@ -61,93 +78,167 @@ fun HomeScreen(
     onOpenDetails: (PairedCamera) -> Unit,
     onAllowBackground: () -> Unit
 ) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.home_title)) },
-                actions = {
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.home_settings))
-                    }
-                }
-            )
-        }
-    ) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentAlignment = Alignment.TopCenter
+    Scaffold { padding ->
+        ScreenColumn(
+            contentPadding = padding,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 640.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                val cameras = uiState.savedCameras
-                if (cameras.isEmpty()) {
-                    EmptyCameraCard(onPair = onOpenPair)
+            HomeHeader(onOpenSettings = onOpenSettings)
+            val cameras = uiState.savedCameras
+            AnimatedContent(
+                targetState = cameras.isEmpty(),
+                transitionSpec = {
+                    (fadeIn(tween(Motion.DurationMedium, easing = Motion.EmphasizedDecelerate)) +
+                        scaleIn(
+                            tween(Motion.DurationMedium, easing = Motion.EmphasizedDecelerate),
+                            initialScale = 0.96f
+                        )) togetherWith
+                        fadeOut(tween(Motion.DurationShort, easing = Motion.EmphasizedAccelerate))
+                },
+                label = "homeContent"
+            ) { empty ->
+                if (empty) {
+                    EmptyCameraState(onPair = onOpenPair)
                 } else {
                     val camera = cameras.firstOrNull { it.name == uiState.activeCameraName }
                         ?: uiState.defaultCameraName?.let { name -> cameras.firstOrNull { it.name == name } }
                         ?: cameras.first()
-                    CameraHeroCard(
-                        camera = camera,
-                        uiState = uiState,
-                        onConnect = { onConnect(camera) },
-                        onDisconnect = onDisconnect,
-                        onSyncNow = onSyncNow,
-                        onOpenDetails = { onOpenDetails(camera) }
-                    )
-                    LocationCard(uiState = uiState)
-                    ActivityCard(events = uiState.activityEvents)
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        CameraHero(
+                            camera = camera,
+                            uiState = uiState,
+                            onConnect = { onConnect(camera) },
+                            onDisconnect = onDisconnect,
+                            onSyncNow = onSyncNow,
+                            onOpenDetails = { onOpenDetails(camera) }
+                        )
+                        InfoTiles(camera = camera, uiState = uiState)
+                        if (uiState.activityEvents.isNotEmpty()) {
+                            ActivitySection(events = uiState.activityEvents)
+                        }
+                    }
                 }
-                if (!batteryExempt) {
-                    BackgroundBanner(onAllowBackground = onAllowBackground)
-                }
-                HowItWorksCard()
+            }
+            AnimatedVisibility(
+                visible = !batteryExempt,
+                enter = expandVertically(tween(Motion.DurationMedium)) + fadeIn(tween(Motion.DurationMedium)),
+                exit = shrinkVertically(tween(Motion.DurationShort)) + fadeOut(tween(Motion.DurationShort))
+            ) {
+                BackgroundBanner(onAllowBackground = onAllowBackground)
             }
         }
     }
 }
 
 @Composable
-private fun EmptyCameraCard(onPair: () -> Unit) {
-    SectionCard(modifier = Modifier.padding(top = 24.dp)) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+private fun HomeHeader(onOpenSettings: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = stringResource(R.string.home_title),
+            style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.SemiBold),
+            modifier = Modifier.weight(1f)
+        )
+        FilledTonalIconButton(onClick = onOpenSettings) {
+            Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.home_settings))
+        }
+    }
+}
+
+@Composable
+private fun EmptyCameraState(onPair: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        IconBadge(icon = Icons.Filled.LocationOn, size = 88.dp)
+        Spacer(Modifier.height(20.dp))
+        Text(
+            text = stringResource(R.string.home_no_camera_title),
+            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.home_no_camera_body),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 8.dp)
+        )
+        Spacer(Modifier.height(24.dp))
+        Button(
+            onClick = onPair,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
         ) {
-            IconBadge(icon = Icons.Filled.LocationOn, size = 72.dp)
+            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(20.dp))
             Text(
-                text = stringResource(R.string.home_no_camera_title),
-                style = MaterialTheme.typography.headlineSmall
+                text = stringResource(R.string.home_pair_camera),
+                modifier = Modifier.padding(start = 8.dp)
             )
+        }
+        Spacer(Modifier.height(28.dp))
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow
+        ) {
+            Column(modifier = Modifier.padding(8.dp)) {
+                FeatureRow(
+                    title = stringResource(R.string.home_empty_auto_title),
+                    body = stringResource(R.string.home_empty_auto_body)
+                ) { CameraGlyph(modifier = Modifier.size(18.dp)) }
+                FeatureRow(
+                    title = stringResource(R.string.home_empty_location_title),
+                    body = stringResource(R.string.home_empty_location_body)
+                ) { Icon(Icons.Filled.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                FeatureRow(
+                    title = stringResource(R.string.home_empty_clock_title),
+                    body = stringResource(R.string.home_empty_clock_body)
+                ) { ClockGlyph(modifier = Modifier.size(18.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeatureRow(
+    title: String,
+    body: String,
+    glyph: @Composable () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        GlyphBadge(
+            size = 36.dp,
+            shape = RoundedCornerShape(14.dp),
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+        ) { glyph() }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(text = title, style = MaterialTheme.typography.titleMedium)
             Text(
-                text = stringResource(R.string.home_no_camera_body),
-                style = MaterialTheme.typography.bodyLarge,
+                text = body,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Button(
-                onClick = onPair,
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text(
-                    text = stringResource(R.string.home_pair_camera),
-                    modifier = Modifier.padding(start = 8.dp)
-                )
-            }
         }
     }
 }
 
 @Composable
-private fun CameraHeroCard(
+private fun CameraHero(
     camera: PairedCamera,
     uiState: MainViewModel.UiState,
     onConnect: () -> Unit,
@@ -157,175 +248,429 @@ private fun CameraHeroCard(
 ) {
     val state = uiState.connectionState
     val connected = state.isConnected
-    val inProgress = state.isInProgress
     val error = state as? ConnectionState.Error
 
-    SectionCard {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            when {
-                inProgress -> AppLoadingIndicator(size = 48.dp)
-                connected -> IconBadge(
-                    icon = Icons.Filled.CheckCircle,
-                    size = 48.dp,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
-                error != null -> IconBadge(
-                    icon = Icons.Filled.Warning,
-                    size = 48.dp,
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer
-                )
-                else -> IconBadge(icon = Icons.Filled.LocationOn, size = 48.dp)
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(text = camera.name, style = MaterialTheme.typography.titleLarge)
-                Text(
-                    text = cameraStatusText(state, uiState.autoConnect),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+    val targetContainer = when {
+        connected -> MaterialTheme.colorScheme.primaryContainer
+        state is ConnectionState.Standby -> MaterialTheme.colorScheme.surfaceContainerHighest
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val targetContent = when {
+        connected -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val containerColor by animateColorAsState(
+        targetValue = targetContainer,
+        animationSpec = tween(Motion.DurationMedium),
+        label = "heroContainer"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = targetContent,
+        animationSpec = tween(Motion.DurationMedium),
+        label = "heroContent"
+    )
 
-        when {
-            error != null -> {
-                Text(
-                    text = stringResource(R.string.home_error_hint),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 12.dp)
-                )
-                if (error.reason.isNotBlank()) {
-                    Text(
-                        text = error.reason,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                        modifier = Modifier.padding(top = 4.dp)
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(tween(Motion.DurationMedium, easing = Motion.EmphasizedDecelerate)),
+        shape = RoundedCornerShape(26.dp),
+        color = containerColor,
+        contentColor = contentColor
+    ) {
+        Column(modifier = Modifier.padding(24.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    HeroStatusPill(
+                        state = state,
+                        autoConnect = uiState.autoConnect,
+                        containerColor = when {
+                            error != null -> MaterialTheme.colorScheme.errorContainer
+                            connected -> contentColor.copy(alpha = 0.12f)
+                            else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                        },
+                        contentColor = if (error != null) {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        } else {
+                            contentColor
+                        }
                     )
-                }
-            }
-            (state is ConnectionState.Idle || state is ConnectionState.Waiting ||
-                state is ConnectionState.Standby) && uiState.autoConnect -> {
-                Text(
-                    text = stringResource(
-                        if (state is ConnectionState.Standby) R.string.home_camera_standby_hint
-                        else R.string.home_camera_waiting_hint
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 12.dp)
-                )
-            }
-            state is ConnectionState.Bonding -> {
-                Text(
-                    text = stringResource(R.string.pair_progress_bonding_hint),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 12.dp)
-                )
-            }
-        }
-
-        // Camera facts: battery (live, when the camera exposes it) and serial (known after pairing).
-        val chips = buildList {
-            uiState.cameraInfo.batteryPercent?.let { pct ->
-                add(stringResource(R.string.home_battery, pct))
-            }
-            camera.serial?.let { add(stringResource(R.string.home_serial, it)) }
-        }
-        if (chips.isNotEmpty()) {
-            Row(
-                modifier = Modifier.padding(top = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                chips.forEach { StatusPill(text = it) }
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            when {
-                connected -> {
-                    Button(onClick = onSyncNow, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Filled.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text(
-                            text = stringResource(R.string.home_sync_now),
-                            modifier = Modifier.padding(start = 8.dp)
-                        )
-                    }
-                    OutlinedButton(onClick = onDisconnect) {
-                        Text(stringResource(R.string.home_disconnect))
-                    }
-                }
-                inProgress -> {
-                    OutlinedButton(onClick = onDisconnect, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.home_disconnect))
-                    }
-                }
-                else -> {
-                    FilledTonalButton(onClick = onConnect, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text(
-                            text = stringResource(
-                                if (state is ConnectionState.Standby) R.string.home_wake_camera
-                                else R.string.home_connect
-                            ),
-                            modifier = Modifier.padding(start = 8.dp)
-                        )
-                    }
-                    OutlinedButton(onClick = onOpenDetails) {
+                    Spacer(Modifier.weight(1f))
+                    TextButton(
+                        onClick = onOpenDetails,
+                        colors = ButtonDefaults.textButtonColors(contentColor = contentColor)
+                    ) {
                         Text(stringResource(R.string.home_camera_details))
                     }
                 }
-            }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = camera.name,
+                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = contentColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                HeroDetail(state = state, uiState = uiState, contentColor = contentColor)
+                Spacer(Modifier.height(20.dp))
+                HeroActions(
+                    state = state,
+                    onConnect = onConnect,
+                    onDisconnect = onDisconnect,
+                    onSyncNow = onSyncNow
+                )
         }
-        if (connected || inProgress || error != null) {
-            TextButton(
-                onClick = onOpenDetails,
-                modifier = Modifier.padding(top = 4.dp)
-            ) {
-                Text(stringResource(R.string.home_camera_details))
+    }
+}
+
+@Composable
+private fun HeroStatusPill(
+    state: ConnectionState,
+    autoConnect: Boolean,
+    containerColor: Color,
+    contentColor: Color
+) {
+    val label = cameraStatusText(state, autoConnect)
+    Surface(
+        shape = CircleShape,
+        color = containerColor,
+        contentColor = contentColor
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            AnimatedContent(
+                targetState = state.isInProgress,
+                transitionSpec = {
+                    fadeIn(tween(Motion.DurationShort)) togetherWith fadeOut(tween(Motion.DurationShort))
+                },
+                label = "heroStatusIndicator"
+            ) { inProgress ->
+                if (inProgress) {
+                    AppLoadingIndicator(size = 14.dp, color = contentColor)
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .background(contentColor, CircleShape)
+                    )
+                }
+            }
+            AnimatedContent(
+                targetState = label,
+                transitionSpec = {
+                    fadeIn(tween(Motion.DurationShort)) togetherWith fadeOut(tween(Motion.DurationShort))
+                },
+                label = "heroStatusLabel"
+            ) { text ->
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = contentColor
+                )
             }
         }
     }
 }
 
 @Composable
-private fun LocationCard(uiState: MainViewModel.UiState) {
-    val gps = uiState.gpsState
-    val connected = uiState.connectionState.isConnected
-    val title = when {
-        !connected -> stringResource(R.string.home_location_when_connected)
-        gps.hasFix -> stringResource(R.string.home_location_sharing)
-        else -> stringResource(R.string.home_location_locating)
-    }
-    val lastSent = gps.lastSentTime?.let { formatTime(it) }
-    SectionCard {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            IconBadge(
-                icon = Icons.Filled.LocationOn,
-                size = 48.dp,
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-            )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(text = title, style = MaterialTheme.typography.titleMedium)
+private fun HeroDetail(
+    state: ConnectionState,
+    uiState: MainViewModel.UiState,
+    contentColor: Color
+) {
+    val muted = contentColor.copy(alpha = 0.78f)
+    when {
+        state is ConnectionState.Error -> {
+            Column(
+                modifier = Modifier.padding(top = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (state.reason.isNotBlank()) {
+                    Text(
+                        text = state.reason,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
                 Text(
-                    text = lastSent?.let { stringResource(R.string.home_location_last_sent, it) }
-                        ?: stringResource(R.string.home_location_never_sent),
+                    text = stringResource(R.string.home_error_hint),
                     style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        state.isConnected -> {
+            val gps = uiState.gpsState
+            val locationTitle = when {
+                !gps.enabled -> stringResource(R.string.home_location_off)
+                gps.hasFix -> stringResource(R.string.home_location_sharing)
+                else -> stringResource(R.string.home_location_locating)
+            }
+            Row(
+                modifier = Modifier.padding(top = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.LocationOn,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(20.dp)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    AnimatedContent(
+                        targetState = locationTitle,
+                        transitionSpec = {
+                            fadeIn(tween(Motion.DurationShort)) togetherWith fadeOut(tween(Motion.DurationShort))
+                        },
+                        label = "heroLocation"
+                    ) { text ->
+                        Text(
+                            text = text,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = contentColor
+                        )
+                    }
+                    Text(
+                        text = gps.lastSentTime?.let {
+                            stringResource(R.string.home_location_last_sent, formatTime(it))
+                        } ?: stringResource(R.string.home_location_never_sent),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = muted
+                    )
+                }
+            }
+        }
+        (state is ConnectionState.Idle || state is ConnectionState.Waiting ||
+            state is ConnectionState.Standby) && uiState.autoConnect -> {
+            Text(
+                text = stringResource(
+                    if (state is ConnectionState.Standby) R.string.home_camera_standby_hint
+                    else R.string.home_camera_waiting_hint
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = muted,
+                modifier = Modifier.padding(top = 10.dp)
+            )
+        }
+        state is ConnectionState.Bonding -> {
+            Text(
+                text = stringResource(R.string.pair_progress_bonding_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = muted,
+                modifier = Modifier.padding(top = 10.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun HeroActions(
+    state: ConnectionState,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit,
+    onSyncNow: () -> Unit
+) {
+    when {
+        state.isConnected -> {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Button(
+                    onClick = onSyncNow,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                ) {
+                    Icon(Icons.Filled.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = stringResource(R.string.home_sync_now),
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
+                TextButton(
+                    onClick = onDisconnect,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current)
+                ) {
+                    Text(stringResource(R.string.home_disconnect))
+                }
+            }
+        }
+        state.isInProgress -> {
+            FilledTonalButton(
+                onClick = onDisconnect,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+            ) {
+                Text(stringResource(R.string.home_disconnect))
+            }
+        }
+        else -> {
+            Button(
+                onClick = onConnect,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+            ) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                Text(
+                    text = stringResource(
+                        if (state is ConnectionState.Standby) R.string.home_wake_camera
+                        else R.string.home_connect
+                    ),
+                    modifier = Modifier.padding(start = 8.dp)
+                )
+            }
+        }
+    }
+}
+
+private enum class TileGlyph { Battery, Clock, Updates, AutoConnect, LastShared }
+
+private data class InfoTileData(
+    val glyph: TileGlyph,
+    val label: String,
+    val value: String,
+    val support: String? = null,
+    val batteryLevel: Float? = null,
+    val accent: Boolean = false,
+    val warning: Boolean = false
+)
+
+@Composable
+private fun InfoTiles(camera: PairedCamera, uiState: MainViewModel.UiState) {
+    val connected = uiState.connectionState.isConnected
+    val tiles = buildList {
+        if (connected) {
+            uiState.cameraInfo.batteryPercent?.let { percent ->
+                add(
+                    InfoTileData(
+                        glyph = TileGlyph.Battery,
+                        label = stringResource(R.string.home_tile_battery),
+                        value = stringResource(R.string.home_battery_value, percent),
+                        batteryLevel = percent / 100f,
+                        warning = percent < 20
+                    )
+                )
+            }
+            add(
+                InfoTileData(
+                    glyph = TileGlyph.Clock,
+                    label = stringResource(R.string.home_tile_clock),
+                    value = stringResource(
+                        if (uiState.syncClock) R.string.home_state_synced else R.string.home_state_off
+                    ),
+                    accent = uiState.syncClock
+                )
+            )
+            add(
+                InfoTileData(
+                    glyph = TileGlyph.Updates,
+                    label = stringResource(R.string.home_tile_updates),
+                    value = stringResource(uiState.locationRefreshMode.labelRes())
+                )
+            )
+        } else {
+            add(
+                InfoTileData(
+                    glyph = TileGlyph.AutoConnect,
+                    label = stringResource(R.string.home_tile_autoconnect),
+                    value = stringResource(
+                        if (uiState.autoConnect) R.string.home_state_on else R.string.home_state_off
+                    ),
+                    accent = uiState.autoConnect
+                )
+            )
+            add(
+                InfoTileData(
+                    glyph = TileGlyph.Clock,
+                    label = stringResource(R.string.settings_sync_clock_title),
+                    value = stringResource(
+                        if (uiState.syncClock) R.string.home_state_on else R.string.home_state_off
+                    ),
+                    accent = uiState.syncClock
+                )
+            )
+            add(
+                InfoTileData(
+                    glyph = TileGlyph.Updates,
+                    label = stringResource(R.string.home_tile_updates),
+                    value = stringResource(uiState.locationRefreshMode.labelRes())
+                )
+            )
+            add(
+                InfoTileData(
+                    glyph = TileGlyph.LastShared,
+                    label = stringResource(R.string.home_tile_last_shared),
+                    value = uiState.gpsState.lastSentTime?.let { formatTime(it) }
+                        ?: stringResource(R.string.home_tile_never)
+                )
+            )
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        tiles.chunked(2).forEach { rowTiles ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                val span = rowTiles.size.coerceAtLeast(1)
+                rowTiles.forEach { tile ->
+                    InfoTile(
+                        tile = tile,
+                        modifier = Modifier
+                            .weight(span.toFloat())
+                            .fillMaxHeight()
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InfoTile(tile: InfoTileData, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val tint = when {
+                    tile.warning -> MaterialTheme.colorScheme.error
+                    tile.accent -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                TileGlyphView(glyph = tile.glyph, tint = tint, level = tile.batteryLevel)
+                Text(
+                    text = tile.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                text = tile.value,
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (tile.support != null) {
+                Text(
+                    text = tile.support,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -333,113 +678,168 @@ private fun LocationCard(uiState: MainViewModel.UiState) {
     }
 }
 
-/** Lightweight log of key moments (connected, clock set, location shared, ...). */
 @Composable
-private fun ActivityCard(events: List<ActivityEvent>) {
-    val shown = events.take(3)
-    if (shown.isEmpty()) return
-    SectionCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+private fun TileGlyphView(glyph: TileGlyph, tint: Color, level: Float?) {
+    when (glyph) {
+        TileGlyph.Battery -> BatteryGlyph(
+            level = level,
+            modifier = Modifier.size(width = 20.dp, height = 14.dp),
+            tint = tint
+        )
+        TileGlyph.Clock -> ClockGlyph(modifier = Modifier.size(18.dp), tint = tint)
+        TileGlyph.Updates -> Icon(
+            Icons.Filled.Refresh,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(18.dp)
+        )
+        TileGlyph.AutoConnect -> Icon(
+            Icons.Filled.PlayArrow,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(18.dp)
+        )
+        TileGlyph.LastShared -> Icon(
+            Icons.AutoMirrored.Filled.Send,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+@Composable
+private fun ActivitySection(events: List<ActivityEvent>) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = stringResource(R.string.home_activity_title),
-            style = MaterialTheme.typography.titleSmall
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 12.dp)
         )
-        Column(
-            modifier = Modifier.padding(top = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow
         ) {
-            shown.forEach { event ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        imageVector = event.kind.icon(),
-                        contentDescription = null,
-                        tint = when (event.kind) {
-                            ActivityKind.Connected -> MaterialTheme.colorScheme.primary
-                            ActivityKind.Error -> MaterialTheme.colorScheme.error
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = event.text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = formatTime(event.time),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            Column(modifier = Modifier.padding(8.dp)) {
+                events.take(5).forEach { event -> ActivityRow(event = event) }
             }
         }
     }
 }
 
-private fun ActivityKind.icon(): ImageVector = when (this) {
-    ActivityKind.Connected -> Icons.Filled.CheckCircle
-    ActivityKind.Disconnected -> Icons.Filled.Info
-    ActivityKind.Location -> Icons.Filled.LocationOn
-    ActivityKind.Clock -> Icons.Filled.Info
-    ActivityKind.Paired -> Icons.Filled.Star
-    ActivityKind.Error -> Icons.Filled.Warning
-    ActivityKind.Info -> Icons.Filled.Info
+@Composable
+private fun ActivityRow(event: ActivityEvent) {
+    val colorScheme = MaterialTheme.colorScheme
+    val tint = when (event.kind) {
+        ActivityKind.Connected, ActivityKind.Paired,
+        ActivityKind.Location, ActivityKind.Clock -> colorScheme.primary
+        ActivityKind.Error -> colorScheme.error
+        ActivityKind.Disconnected, ActivityKind.Info -> colorScheme.onSurfaceVariant
+    }
+    val badgeContainer = when (event.kind) {
+        ActivityKind.Connected, ActivityKind.Paired,
+        ActivityKind.Location, ActivityKind.Clock -> colorScheme.primaryContainer
+        ActivityKind.Error -> colorScheme.errorContainer
+        ActivityKind.Disconnected, ActivityKind.Info -> colorScheme.surfaceContainerHighest
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        GlyphBadge(
+            size = 32.dp,
+            shape = RoundedCornerShape(12.dp),
+            containerColor = badgeContainer,
+            contentColor = tint
+        ) {
+            when (event.kind) {
+                ActivityKind.Connected, ActivityKind.Paired -> Icon(
+                    Icons.Filled.CheckCircle,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                ActivityKind.Location -> Icon(
+                    Icons.Filled.LocationOn,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                ActivityKind.Clock -> ClockGlyph(modifier = Modifier.size(16.dp))
+                ActivityKind.Error -> Icon(
+                    Icons.Filled.Warning,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                ActivityKind.Disconnected, ActivityKind.Info -> Icon(
+                    Icons.Filled.Info,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+        Text(
+            text = event.text,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = formatTime(event.time),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
 }
 
 @Composable
 private fun BackgroundBanner(onAllowBackground: () -> Unit) {
-    SectionCard(containerColor = MaterialTheme.colorScheme.tertiaryContainer) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            IconBadge(
-                icon = Icons.Filled.Warning,
-                size = 48.dp,
-                containerColor = MaterialTheme.colorScheme.tertiary,
-                contentColor = MaterialTheme.colorScheme.onTertiary
-            )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = stringResource(R.string.banner_background_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer
-                )
-                Text(
-                    text = stringResource(R.string.banner_background_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer
-                )
-            }
-        }
-        Button(
-            onClick = onAllowBackground,
-            modifier = Modifier.fillMaxWidth().padding(top = 16.dp)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(stringResource(R.string.banner_background_action))
-        }
-    }
-}
-
-@Composable
-private fun HowItWorksCard() {
-    SectionCard(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(
-                Icons.Filled.Info,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 2.dp)
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = stringResource(R.string.home_how_it_works),
-                    style = MaterialTheme.typography.titleSmall
-                )
-                Text(
-                    text = stringResource(R.string.home_how_it_works_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                GlyphBadge(
+                    size = 36.dp,
+                    shape = RoundedCornerShape(14.dp),
+                    containerColor = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.12f),
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                ) {
+                    Icon(Icons.Filled.Warning, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.banner_background_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                    Text(
+                        text = stringResource(R.string.banner_background_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f)
+                    )
+                }
+            }
+            Button(
+                onClick = onAllowBackground,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+            ) {
+                Text(stringResource(R.string.banner_background_action))
             }
         }
     }
@@ -461,7 +861,7 @@ fun cameraStatusText(state: ConnectionState, autoConnect: Boolean): String = whe
     is ConnectionState.Pairing -> stringResource(R.string.status_pairing)
     is ConnectionState.Bonding -> stringResource(R.string.status_bonding_confirm)
     is ConnectionState.Ready -> stringResource(R.string.home_camera_connected)
-    is ConnectionState.Busy -> stringResource(R.string.home_location_sharing)
+    is ConnectionState.Busy -> stringResource(R.string.status_busy)
     is ConnectionState.Error -> stringResource(R.string.home_error_title)
 }
 

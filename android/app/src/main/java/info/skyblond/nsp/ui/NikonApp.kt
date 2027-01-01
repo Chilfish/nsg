@@ -1,15 +1,35 @@
 package info.skyblond.nsp.ui
 
-import androidx.activity.compose.BackHandler
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import info.skyblond.nsp.data.DiscoveredCamera
 import info.skyblond.nsp.data.LocationRefreshMode
 import info.skyblond.nsp.data.PairedCamera
+import info.skyblond.nsp.data.PairingDataSelection
+import info.skyblond.nsp.ui.theme.Motion
 
 /** All user intents the UI can raise; MainActivity wires these to the view model. */
 class AppActions(
@@ -24,6 +44,7 @@ class AppActions(
     val onSetDefault: (PairedCamera) -> Unit = {},
     val onDelete: (PairedCamera) -> Unit = {},
     val onResetPairing: () -> Unit = {},
+    val onRemovePairingData: (PairingDataSelection) -> Unit = {},
     val onConnectWithFixedId: () -> Unit = {},
     val onAutoConnectChange: (Boolean) -> Unit = {},
     val onSyncClockChange: (Boolean) -> Unit = {},
@@ -33,11 +54,14 @@ class AppActions(
     val onAllowBackground: () -> Unit = {}
 )
 
-private enum class AppScreen { Home, Pair, Settings }
+private enum class AppScreen { Home, Pair, Settings, About }
 
 /**
  * The whole app UI as a pure function of [uiState] and [actions]. Kept free of Android
  * services so it can be previewed in the IDE and driven end-to-end in instrumented tests.
+ *
+ * Screen changes are driven by [PredictiveBackHandler] so the in-app back gesture tracks
+ * the system back swipe and can be cancelled before committing.
  */
 @Composable
 fun NikonApp(
@@ -47,72 +71,156 @@ fun NikonApp(
 ) {
     var screen by rememberSaveable { mutableStateOf(AppScreen.Home) }
     var pairReturnTo by rememberSaveable { mutableStateOf(AppScreen.Home) }
-    var detailsCamera by remember { mutableStateOf<PairedCamera?>(null) }
-
-    BackHandler(enabled = screen != AppScreen.Home) {
-        screen = if (screen == AppScreen.Pair) pairReturnTo else AppScreen.Home
+    var detailsCameraName by rememberSaveable { mutableStateOf<String?>(null) }
+    var forward by remember { mutableStateOf(true) }
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    val context = LocalContext.current
+    val openUrl: (String) -> Unit = { url ->
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+        try {
+            context.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            // No browser installed; nothing sensible to do.
+        }
     }
 
-    when (screen) {
-        AppScreen.Home -> HomeScreen(
-            uiState = uiState,
-            batteryExempt = batteryExempt,
-            onOpenSettings = { screen = AppScreen.Settings },
-            onOpenPair = {
-                pairReturnTo = AppScreen.Home
-                screen = AppScreen.Pair
-                actions.onPair()
-            },
-            onConnect = actions.onConnect,
-            onDisconnect = actions.onDisconnect,
-            onSyncNow = actions.onSyncNow,
-            onOpenDetails = { detailsCamera = it },
-            onAllowBackground = actions.onAllowBackground
-        )
-
-        AppScreen.Pair -> PairScreen(
-            uiState = uiState,
-            onSelect = actions.onSelectDiscovered,
-            onSearchAgain = actions.onPairAgain,
-            onCancel = {
-                screen = pairReturnTo
-                actions.onPairCancelled()
-            },
-            onDone = {
-                screen = AppScreen.Home
-                actions.onPairCancelled()
+    PredictiveBackHandler(enabled = screen != AppScreen.Home) { events ->
+        try {
+            events.collect { event -> backProgress = event.progress }
+            forward = false
+            screen = when (screen) {
+                AppScreen.Pair -> pairReturnTo
+                AppScreen.About -> AppScreen.Settings
+                else -> AppScreen.Home
             }
-        )
-
-        AppScreen.Settings -> SettingsScreen(
-            uiState = uiState,
-            batteryExempt = batteryExempt,
-            onBack = { screen = AppScreen.Home },
-            onAddCamera = {
-                pairReturnTo = AppScreen.Settings
-                screen = AppScreen.Pair
-                actions.onPair()
-            },
-            onConnectCamera = actions.onConnect,
-            onSetDefault = actions.onSetDefault,
-            onDeleteCamera = actions.onDelete,
-            onAutoExtract = actions.onAutoExtract,
-            onConnectWithFixedId = actions.onConnectWithFixedId,
-            onAutoConnectChange = actions.onAutoConnectChange,
-            onSyncClockChange = actions.onSyncClockChange,
-            onLocationRefreshChange = actions.onLocationRefreshChange,
-            onSpoofNameChange = actions.onSpoofNameChange,
-            onFixedDeviceIdChange = actions.onFixedDeviceIdChange,
-            onAllowBackground = actions.onAllowBackground,
-            onOpenDetails = { detailsCamera = it }
-        )
+        } finally {
+            backProgress = 0f
+        }
     }
 
+    AnimatedContent(
+        targetState = screen,
+        transitionSpec = {
+            val spec = tween<Float>(Motion.DurationMedium, easing = Motion.EmphasizedDecelerate)
+            if (forward) {
+                (slideInHorizontally(tween(Motion.DurationMedium, easing = Motion.EmphasizedDecelerate)) { it / 4 } +
+                    fadeIn(spec)) togetherWith
+                    fadeOut(tween(Motion.DurationShort, easing = Motion.EmphasizedAccelerate))
+            } else {
+                fadeIn(spec) togetherWith
+                    (slideOutHorizontally(tween(Motion.DurationMedium, easing = Motion.EmphasizedDecelerate)) { it / 4 } +
+                        fadeOut(tween(Motion.DurationShort, easing = Motion.EmphasizedAccelerate)))
+            }
+        },
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        label = "appScreen"
+    ) { target ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val progress = backProgress
+                    if (progress > 0f) {
+                        translationX = size.width * 0.25f * progress
+                        val scale = 1f - 0.08f * progress
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = 1f - 0.2f * progress
+                    }
+                }
+        ) {
+            when (target) {
+                AppScreen.Home -> HomeScreen(
+                    uiState = uiState,
+                    batteryExempt = batteryExempt,
+                    onOpenSettings = {
+                        forward = true
+                        screen = AppScreen.Settings
+                    },
+                    onOpenPair = {
+                        forward = true
+                        pairReturnTo = AppScreen.Home
+                        screen = AppScreen.Pair
+                        actions.onPair()
+                    },
+                    onConnect = actions.onConnect,
+                    onDisconnect = actions.onDisconnect,
+                    onSyncNow = actions.onSyncNow,
+                    onOpenDetails = { detailsCameraName = it.name },
+                    onAllowBackground = actions.onAllowBackground
+                )
+
+                AppScreen.Pair -> PairScreen(
+                    uiState = uiState,
+                    onSelect = actions.onSelectDiscovered,
+                    onSearchAgain = actions.onPairAgain,
+                    onCancel = {
+                        forward = false
+                        screen = pairReturnTo
+                        actions.onPairCancelled()
+                    },
+                    onDone = {
+                        forward = false
+                        screen = AppScreen.Home
+                        actions.onPairCancelled()
+                    }
+                )
+
+                AppScreen.Settings -> SettingsScreen(
+                    uiState = uiState,
+                    batteryExempt = batteryExempt,
+                    onBack = {
+                        forward = false
+                        screen = AppScreen.Home
+                    },
+                    onAddCamera = {
+                        forward = true
+                        pairReturnTo = AppScreen.Settings
+                        screen = AppScreen.Pair
+                        actions.onPair()
+                    },
+                    onConnectCamera = actions.onConnect,
+                    onDisconnect = actions.onDisconnect,
+                    onSetDefault = actions.onSetDefault,
+                    onDeleteCamera = actions.onDelete,
+                    onRemovePairingData = actions.onRemovePairingData,
+                    onAutoExtract = actions.onAutoExtract,
+                    onConnectWithFixedId = actions.onConnectWithFixedId,
+                    onAutoConnectChange = actions.onAutoConnectChange,
+                    onSyncClockChange = actions.onSyncClockChange,
+                    onLocationRefreshChange = actions.onLocationRefreshChange,
+                    onSpoofNameChange = actions.onSpoofNameChange,
+                    onFixedDeviceIdChange = actions.onFixedDeviceIdChange,
+                    onAllowBackground = actions.onAllowBackground,
+                    onOpenDetails = { detailsCameraName = it.name },
+                    onOpenAbout = {
+                        forward = true
+                        screen = AppScreen.About
+                    }
+                )
+
+                AppScreen.About -> AboutScreen(
+                    onBack = {
+                        forward = false
+                        screen = AppScreen.Settings
+                    },
+                    onOpenUrl = { url -> openUrl(url) },
+                    dependencies = remember { readDependencies(context.resources) }
+                )
+            }
+        }
+    }
+
+    val detailsCamera = detailsCameraName?.let { name ->
+        uiState.savedCameras.firstOrNull { it.name == name }
+    }
     detailsCamera?.let { camera ->
         CameraDetailsSheet(
             camera = camera,
             uiState = uiState,
-            onDismiss = { detailsCamera = null },
+            onDismiss = { detailsCameraName = null },
             onResetPairing = actions.onResetPairing
         )
     }

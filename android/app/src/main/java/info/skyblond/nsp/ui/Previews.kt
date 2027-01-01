@@ -147,8 +147,10 @@ private fun PreviewSettings() {
             onBack = {},
             onAddCamera = {},
             onConnectCamera = {},
+            onDisconnect = {},
             onSetDefault = {},
             onDeleteCamera = {},
+            onRemovePairingData = {},
             onAutoExtract = {},
             onConnectWithFixedId = {},
             onAutoConnectChange = {},
@@ -157,7 +159,25 @@ private fun PreviewSettings() {
             onSpoofNameChange = {},
             onFixedDeviceIdChange = {},
             onAllowBackground = {},
-            onOpenDetails = {}
+            onOpenDetails = {},
+            onOpenAbout = {}
+        )
+    }
+}
+
+@PreviewLightDark
+@Preview(name = "About", showSystemUi = true)
+@Composable
+private fun PreviewAbout() {
+    NikonSmartGPSTheme(dynamicColor = false) {
+        AboutScreen(
+            onBack = {},
+            onOpenUrl = {},
+            dependencies = listOf(
+                OpenSourceDependency("AndroidX", "https://developer.android.com/jetpack/androidx", "Apache License 2.0"),
+                OpenSourceDependency("Kotlin", "https://github.com/JetBrains/kotlin", "Apache License 2.0"),
+                OpenSourceDependency("kotlinx.coroutines", "https://github.com/Kotlin/kotlinx.coroutines", "Apache License 2.0")
+            )
         )
     }
 }

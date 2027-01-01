@@ -1,0 +1,161 @@
+package info.skyblond.nsp.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/**
+ * Lightweight outline glyphs for concepts that material-icons-core does not ship.
+ * They draw from the current tint and scale with the given modifier, so they stay
+ * crisp at badge, tile and status sizes without pulling in the extended icon pack.
+ */
+
+@Composable
+fun CameraGlyph(
+    modifier: Modifier = Modifier,
+    tint: Color = LocalContentColor.current,
+    strokeWidth: Dp = 1.8.dp
+) {
+    Canvas(modifier.size(20.dp)) {
+        val stroke = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val w = size.width
+        val h = size.height
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(w * 0.05f, h * 0.28f),
+            size = Size(w * 0.90f, h * 0.60f),
+            cornerRadius = CornerRadius(w * 0.18f, w * 0.18f),
+            style = stroke
+        )
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(w * 0.30f, h * 0.10f),
+            size = Size(w * 0.40f, h * 0.18f),
+            cornerRadius = CornerRadius(w * 0.08f, w * 0.08f),
+            style = stroke
+        )
+        drawCircle(
+            color = tint,
+            radius = w * 0.16f,
+            center = Offset(w * 0.5f, h * 0.58f),
+            style = stroke
+        )
+    }
+}
+
+@Composable
+fun ClockGlyph(
+    modifier: Modifier = Modifier,
+    tint: Color = LocalContentColor.current,
+    strokeWidth: Dp = 1.8.dp
+) {
+    Canvas(modifier.size(20.dp)) {
+        val width = strokeWidth.toPx()
+        val radius = size.minDimension * 0.42f
+        val center = Offset(size.width / 2f, size.height / 2f)
+        drawCircle(color = tint, radius = radius, center = center, style = Stroke(width = width))
+        drawLine(
+            color = tint,
+            start = center,
+            end = Offset(center.x, center.y - radius * 0.56f),
+            strokeWidth = width,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = tint,
+            start = center,
+            end = Offset(center.x + radius * 0.44f, center.y),
+            strokeWidth = width,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+/** Outline battery whose inner fill reflects [level] (0..1), or an empty shell when null. */
+@Composable
+fun BatteryGlyph(
+    level: Float?,
+    modifier: Modifier = Modifier,
+    tint: Color = LocalContentColor.current,
+    strokeWidth: Dp = 1.6.dp
+) {
+    Canvas(modifier.size(20.dp)) {
+        val width = strokeWidth.toPx()
+        val w = size.width
+        val h = size.height
+        val bodyW = w * 0.84f
+        val bodyH = h * 0.74f
+        val top = (h - bodyH) / 2f
+        val stroke = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(0f, top),
+            size = Size(bodyW, bodyH),
+            cornerRadius = CornerRadius(bodyH * 0.28f, bodyH * 0.28f),
+            style = stroke
+        )
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(bodyW + w * 0.02f, top + bodyH * 0.28f),
+            size = Size(w * 0.10f, bodyH * 0.44f),
+            cornerRadius = CornerRadius(w * 0.05f, w * 0.05f)
+        )
+        if (level != null) {
+            val inset = width * 1.3f
+            val innerW = (bodyW - inset * 2).coerceAtLeast(0f)
+            val innerH = (bodyH - inset * 2).coerceAtLeast(0f)
+            val fillW = innerW * level.coerceIn(0f, 1f)
+            if (fillW > 0f) {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(inset, top + inset),
+                    size = Size(fillW, innerH),
+                    cornerRadius = CornerRadius(innerH * 0.3f, innerH * 0.3f)
+                )
+            }
+        }
+    }
+}
+
+/** Bluetooth rune: the vertical stem with two angular loops. */
+@Composable
+fun BluetoothGlyph(
+    modifier: Modifier = Modifier,
+    tint: Color = LocalContentColor.current,
+    strokeWidth: Dp = 1.8.dp
+) {
+    Canvas(modifier.size(20.dp)) {
+        val w = size.width
+        val h = size.height
+        val cx = w * 0.5f
+        val path = Path().apply {
+            moveTo(cx - w * 0.26f, h * 0.30f)
+            lineTo(cx + w * 0.26f, h * 0.70f)
+            lineTo(cx, h * 0.92f)
+            lineTo(cx, h * 0.08f)
+            lineTo(cx + w * 0.26f, h * 0.30f)
+            lineTo(cx - w * 0.26f, h * 0.70f)
+        }
+        drawPath(
+            path = path,
+            color = tint,
+            style = Stroke(
+                width = strokeWidth.toPx(),
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round
+            )
+        )
+    }
+}
