@@ -3,6 +3,8 @@ package info.skyblond.nsp.ble
 /**
  * Pure Kotlin FIFO queue enforcing a single in-flight GATT operation at a time,
  * with bounded retry backoff when the platform stack refuses a dispatch.
+ *
+ * [maxAttempts] counts total dispatches of one operation (the initial dispatch included).
  */
 class GattOperationQueue<T>(
     private val maxAttempts: Int = 3,
@@ -29,7 +31,11 @@ class GattOperationQueue<T>(
             val delayMs: Long
         ) : RefusalOutcome<T>
 
-        data class Exhausted<T>(val operation: T) : RefusalOutcome<T>
+        /** [operation] was refused for the last time; [dropped] were queued behind it. */
+        data class Exhausted<T>(
+            val operation: T,
+            val dropped: List<T>
+        ) : RefusalOutcome<T>
     }
 
     fun enqueue(operation: T) {
@@ -46,7 +52,7 @@ class GattOperationQueue<T>(
     fun onDispatchRefused(): RefusalOutcome<T>? {
         val entry = inFlightEntry ?: return null
         inFlightEntry = null
-        return if (entry.attempts < maxAttempts) {
+        return if (entry.attempts + 1 < maxAttempts) {
             entry.attempts++
             pending.addFirst(entry)
             RefusalOutcome.Retry(
@@ -55,21 +61,31 @@ class GattOperationQueue<T>(
                 delayMs = baseRetryDelayMs * entry.attempts
             )
         } else {
+            val dropped = pending.map { it.operation }
             pending.clear()
-            RefusalOutcome.Exhausted(entry.operation)
+            RefusalOutcome.Exhausted(entry.operation, dropped)
         }
     }
 
-    fun onCallbackCompleted(): T? {
-        val completed = inFlightEntry?.operation
+    /**
+     * Completes the in-flight operation only when [expected] is the one currently in flight.
+     * Returns null and leaves the queue untouched for a callback that belongs to another
+     * operation (e.g. a late callback for an operation abandoned by the watchdog).
+     */
+    fun onCallbackCompleted(expected: T): T? {
+        val entry = inFlightEntry ?: return null
+        if (entry.operation != expected) return null
         inFlightEntry = null
-        return completed
+        return entry.operation
     }
 
-    fun clear(): T? {
-        pending.clear()
-        val cleared = inFlightEntry?.operation
+    /** Clears all queued work and returns the cleared operations, in-flight first. */
+    fun clear(): List<T> {
+        val cleared = ArrayList<T>(pending.size + 1)
+        inFlightEntry?.let { cleared.add(it.operation) }
         inFlightEntry = null
+        pending.forEach { cleared.add(it.operation) }
+        pending.clear()
         return cleared
     }
 }

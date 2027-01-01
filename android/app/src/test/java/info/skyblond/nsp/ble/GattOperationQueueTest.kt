@@ -21,18 +21,35 @@ class GattOperationQueueTest {
         assertEquals(2, queue.pendingSize)
         assertNull(queue.beginNextDispatch())
 
-        assertEquals("CCCD_PAIR", queue.onCallbackCompleted())
+        assertEquals("CCCD_PAIR", queue.onCallbackCompleted("CCCD_PAIR"))
         assertFalse(queue.hasInFlight)
         assertEquals("CCCD_NOT1", queue.beginNextDispatch())
-        assertEquals("CCCD_NOT1", queue.onCallbackCompleted())
+        assertEquals("CCCD_NOT1", queue.onCallbackCompleted("CCCD_NOT1"))
         assertEquals("PAIR_STAGE1", queue.beginNextDispatch())
-        assertEquals("PAIR_STAGE1", queue.onCallbackCompleted())
+        assertEquals("PAIR_STAGE1", queue.onCallbackCompleted("PAIR_STAGE1"))
         assertNull(queue.beginNextDispatch())
-        assertNull(queue.onCallbackCompleted())
+        assertNull(queue.onCallbackCompleted("PAIR_STAGE1"))
     }
 
     @Test
-    fun retriesRefusedOperationAtFrontWithBackoffThenExhaustsAndClearsQueue() {
+    fun callbackForAnotherOperationLeavesInFlightUntouched() {
+        val queue = GattOperationQueue<String>(maxAttempts = 3, baseRetryDelayMs = 250L)
+        queue.enqueue("GEO")
+        queue.enqueue("PAIR")
+
+        assertEquals("GEO", queue.beginNextDispatch())
+        assertNull(queue.onCallbackCompleted("PAIR"))
+        assertTrue(queue.hasInFlight)
+        assertEquals("GEO", queue.inFlight)
+        assertEquals(1, queue.pendingSize)
+
+        assertEquals("GEO", queue.onCallbackCompleted("GEO"))
+        assertFalse(queue.hasInFlight)
+        assertEquals("PAIR", queue.beginNextDispatch())
+    }
+
+    @Test
+    fun retriesRefusedOperationAtFrontWithBackoffThenExhaustsWithDroppedTail() {
         val queue = GattOperationQueue<String>(maxAttempts = 3, baseRetryDelayMs = 250L)
         queue.enqueue("OP_1")
         queue.enqueue("OP_2")
@@ -45,23 +62,24 @@ class GattOperationQueueTest {
         assertEquals(GattOperationQueue.RefusalOutcome.Retry("OP_1", 2, 500L), queue.onDispatchRefused())
 
         assertEquals("OP_1", queue.beginNextDispatch())
-        assertEquals(GattOperationQueue.RefusalOutcome.Retry("OP_1", 3, 750L), queue.onDispatchRefused())
-
-        assertEquals("OP_1", queue.beginNextDispatch())
-        assertEquals(GattOperationQueue.RefusalOutcome.Exhausted("OP_1"), queue.onDispatchRefused())
+        assertEquals(
+            GattOperationQueue.RefusalOutcome.Exhausted("OP_1", listOf("OP_2")),
+            queue.onDispatchRefused()
+        )
         assertEquals(0, queue.pendingSize)
         assertNull(queue.inFlight)
         assertNull(queue.beginNextDispatch())
     }
 
     @Test
-    fun clearResetsInFlightAndPendingItems() {
+    fun clearReturnsInFlightFirstThenPendingOperations() {
         val queue = GattOperationQueue<String>()
         queue.enqueue("OP_1")
         queue.enqueue("OP_2")
+        queue.enqueue("OP_3")
         assertEquals("OP_1", queue.beginNextDispatch())
 
-        assertEquals("OP_1", queue.clear())
+        assertEquals(listOf("OP_1", "OP_2", "OP_3"), queue.clear())
         assertFalse(queue.hasInFlight)
         assertEquals(0, queue.pendingSize)
         assertNull(queue.beginNextDispatch())
