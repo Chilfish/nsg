@@ -113,6 +113,7 @@ private fun ConnectedApp(viewModel: MainViewModel) {
             onConnectWithFixedId = { viewModel.onConnectWithFixedIdClicked() },
             onAutoConnectChange = { viewModel.setAutoConnect(it) },
             onSyncClockChange = { viewModel.setSyncClock(it) },
+            onGpsEnabledChange = { viewModel.setGpsEnabled(it) },
             onLocationRefreshChange = { viewModel.setLocationRefreshMode(it) },
             onSpoofNameChange = { viewModel.setSpoofName(it) },
             onFixedDeviceIdChange = { viewModel.setFixedDeviceId(it) },

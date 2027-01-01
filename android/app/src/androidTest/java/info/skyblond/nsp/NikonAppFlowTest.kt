@@ -84,6 +84,7 @@ class NikonAppFlowTest {
         onConnectWithFixedId = { calls += "connectFixedId" },
         onAutoConnectChange = { calls += "autoConnect:$it" },
         onSyncClockChange = { calls += "syncClock:$it" },
+        onGpsEnabledChange = { calls += "gpsEnabled:$it" },
         onSpoofNameChange = {
             lastSpoofName = it
             calls += "spoofName:$it"
@@ -386,12 +387,14 @@ class NikonAppFlowTest {
         // "自动连接" appears both as the camera card badge and as the settings switch title.
         rule.onAllNodesWithText(text(R.string.cameras_default_badge))[0].assertIsDisplayed()
 
-        // Toggle switches: 0 = auto-connect, 1 = sync clock.
+        // Toggle switches: 0 = auto-connect, 1 = sync clock, 2 = GPS.
         rule.onAllNodes(isToggleable())[0].performClick()
         rule.onAllNodes(isToggleable())[1].performClick()
+        rule.onAllNodes(isToggleable())[2].performClick()
         rule.waitForIdle()
         assert("autoConnect:false" in calls)
         assert("syncClock:false" in calls)
+        assert("gpsEnabled:false" in calls)
 
         // Make / stop automatic and connect now.
         rule.onNodeWithText(text(R.string.cameras_remove_default)).performClick()
@@ -459,8 +462,8 @@ class NikonAppFlowTest {
         rule.onNodeWithContentDescription(text(R.string.home_settings)).performClick()
         rule.waitForIdle()
 
-        // Third toggle expands the Advanced card.
-        rule.onAllNodes(isToggleable())[2].performClick()
+        // Fourth toggle expands the Advanced card.
+        rule.onAllNodes(isToggleable())[3].performClick()
         rule.waitForIdle()
         rule.onNodeWithText(text(R.string.settings_controller_name_title)).assertIsDisplayed()
         rule.onNodeWithText(text(R.string.settings_fixed_id_title)).assertIsDisplayed()
@@ -484,6 +487,36 @@ class NikonAppFlowTest {
         rule.onNodeWithContentDescription(text(R.string.cd_back)).performClick()
         rule.waitForIdle()
         rule.onNodeWithText(text(R.string.app_name)).assertIsDisplayed()
+    }
+
+    @Test
+    fun settings_gpsSwitchTogglesWithoutTouchingCameraConnection() {
+        setApp(
+            MainViewModel.UiState(
+                serviceBound = true,
+                savedCameras = listOf(camera),
+                defaultCameraName = camera.name,
+                activeCameraName = camera.name,
+                connectionState = ConnectionState.Ready,
+                gpsEnabled = true
+            )
+        )
+
+        rule.onNodeWithContentDescription(text(R.string.home_settings)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.settings_gps_title)).assertIsDisplayed()
+
+        // 0 = auto-connect, 1 = sync clock, 2 = GPS.
+        rule.onAllNodes(isToggleable())[2].performClick()
+        rule.waitForIdle()
+        assert("gpsEnabled:false" in calls)
+
+        update { it.copy(gpsEnabled = false) }
+        rule.onAllNodes(isToggleable())[2].performClick()
+        rule.waitForIdle()
+        assert("gpsEnabled:true" in calls)
+
+        assert(calls.none { it == "connect:${camera.name}" || it == "disconnect" })
     }
 
     @Test

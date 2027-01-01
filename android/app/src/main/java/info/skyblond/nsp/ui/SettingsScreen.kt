@@ -106,6 +106,7 @@ fun SettingsScreen(
     onConnectWithFixedId: () -> Unit,
     onAutoConnectChange: (Boolean) -> Unit,
     onSyncClockChange: (Boolean) -> Unit,
+    onGpsEnabledChange: (Boolean) -> Unit,
     onLocationRefreshChange: (LocationRefreshMode) -> Unit,
     onSpoofNameChange: (String) -> Unit,
     onFixedDeviceIdChange: (String) -> Unit,
@@ -208,6 +209,14 @@ fun SettingsScreen(
                     onCheckedChange = onSyncClockChange
                 ) {
                     ClockGlyph(modifier = Modifier.size(18.dp))
+                }
+                SettingSwitchRow(
+                    title = stringResource(R.string.settings_gps_title),
+                    body = null,
+                    checked = uiState.gpsEnabled,
+                    onCheckedChange = onGpsEnabledChange
+                ) {
+                    Icon(Icons.Filled.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
                 LocationRefreshSetting(
                     mode = uiState.locationRefreshMode,
