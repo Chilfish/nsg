@@ -19,8 +19,14 @@ data class PairedCamera(
     val controllerName: String,
     val classicAddress: String? = null,
     /** Serial number reported by the camera in handshake stage 4, when known. */
-    val serial: String? = null
+    val serial: String? = null,
+    /** User-chosen nickname shown in the UI, logs and notifications; [name] stays the identifier. */
+    val alias: String? = null
 ) {
+    /** Name shown to the user: the nickname when set, otherwise the camera's advertised name. */
+    val displayName: String
+        get() = alias?.trim()?.takeIf { it.isNotEmpty() } ?: name
+
     fun toJson(): String = JSONObject().apply {
         put("name", name)
         put("address", address)
@@ -30,9 +36,15 @@ data class PairedCamera(
         put("controllerName", controllerName)
         if (classicAddress != null) put("classicAddress", classicAddress)
         if (serial != null) put("serial", serial)
+        if (alias != null) put("alias", alias)
     }.toString()
 
     companion object {
+        const val MAX_ALIAS_LENGTH = 40
+
+        fun normalizeAlias(raw: String?): String? =
+            raw?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_ALIAS_LENGTH)
+
         fun fromJson(json: String): PairedCamera {
             val obj = JSONObject(json)
             return PairedCamera(
@@ -43,7 +55,8 @@ data class PairedCamera(
                 nonce = obj.getLong("nonce"),
                 controllerName = obj.getString("controllerName"),
                 classicAddress = obj.optString("classicAddress", "").takeIf { it.isNotBlank() },
-                serial = obj.optString("serial", "").takeIf { it.isNotBlank() }
+                serial = obj.optString("serial", "").takeIf { it.isNotBlank() },
+                alias = normalizeAlias(obj.optString("alias", ""))
             )
         }
     }

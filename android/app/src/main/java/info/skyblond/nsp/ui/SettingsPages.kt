@@ -78,6 +78,7 @@ internal fun CamerasPage(
     onSetDefault: (PairedCamera) -> Unit,
     onAutoExtract: (PairedCamera) -> Unit,
     onOpenDetails: (PairedCamera) -> Unit,
+    onEditAlias: (PairedCamera) -> Unit,
     onConnectWithFixedId: () -> Unit,
     onForget: (PairedCamera) -> Unit,
     onRemovePairingData: () -> Unit
@@ -106,6 +107,7 @@ internal fun CamerasPage(
                         onDisconnect = onDisconnect,
                         onToggleDefault = { onSetDefault(camera) },
                         onDetails = { onOpenDetails(camera) },
+                        onEditAlias = { onEditAlias(camera) },
                         onAutoExtract = { onAutoExtract(camera) },
                         onForget = { onForget(camera) }
                     )
@@ -449,7 +451,7 @@ internal fun RemovePairingDataDialog(
                         uiState.savedCameras.forEach { camera ->
                             PairingDataRow(
                                 checked = camera.name in selectedCameras,
-                                title = camera.name,
+                                title = camera.displayName,
                                 subtitle = camera.serial?.let { stringResource(R.string.cameras_serial, it) }
                                     ?: stringResource(R.string.cameras_controller_id, camera.device),
                                 onCheckedChange = { checked ->
@@ -548,6 +550,7 @@ internal fun SavedCameraCard(
     onDisconnect: () -> Unit,
     onToggleDefault: () -> Unit,
     onDetails: () -> Unit,
+    onEditAlias: () -> Unit,
     onAutoExtract: () -> Unit,
     onForget: () -> Unit
 ) {
@@ -580,7 +583,7 @@ internal fun SavedCameraCard(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = camera.name,
+                    text = camera.displayName,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -602,6 +605,13 @@ internal fun SavedCameraCard(
                         onClick = {
                             menuOpen = false
                             onDetails()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.cameras_edit_alias)) },
+                        onClick = {
+                            menuOpen = false
+                            onEditAlias()
                         }
                     )
                     DropdownMenuItem(

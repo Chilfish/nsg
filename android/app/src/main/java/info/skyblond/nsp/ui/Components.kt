@@ -51,7 +51,7 @@ fun ScreenColumn(
                 .fillMaxWidth()
                 .widthIn(max = 640.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 4.dp),
             verticalArrangement = verticalArrangement,
             content = content
         )

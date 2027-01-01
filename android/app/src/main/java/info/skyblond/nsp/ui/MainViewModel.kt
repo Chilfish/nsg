@@ -283,6 +283,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         service?.deleteCamera(camera)
     }
 
+    fun onCameraAliasChanged(camera: PairedCamera, alias: String) {
+        val normalized = PairedCamera.normalizeAlias(alias)
+        if (service != null) {
+            service?.setCameraAlias(camera.name, normalized)
+        } else {
+            settingsRepository.updateCameraAlias(camera.name, normalized)
+        }
+        _uiState.update { state ->
+            state.copy(
+                savedCameras = state.savedCameras.map { saved ->
+                    if (saved.name == camera.name) saved.copy(alias = normalized) else saved
+                }
+            )
+        }
+    }
+
     fun onResetPairingClicked() {
         ensureServiceStarted()
         service?.resetPairing()

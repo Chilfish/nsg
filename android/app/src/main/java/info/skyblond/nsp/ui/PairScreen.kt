@@ -303,8 +303,11 @@ private fun PairProgress(state: ConnectionState) {
 
 @Composable
 private fun PairSuccess(uiState: MainViewModel.UiState, onDone: () -> Unit) {
-    val name = uiState.activeCameraName
-        ?: uiState.savedCameras.firstOrNull()?.name
+    val savedCamera = uiState.activeCameraName?.let { active ->
+        uiState.savedCameras.firstOrNull { it.name == active }
+    } ?: uiState.savedCameras.firstOrNull()
+    val name = savedCamera?.displayName
+        ?: uiState.activeCameraName
         ?: stringResource(R.string.home_title)
     CenteredState(topPadding = 48.dp) {
         IconBadge(

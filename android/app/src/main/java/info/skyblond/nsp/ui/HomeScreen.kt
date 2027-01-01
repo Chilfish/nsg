@@ -191,7 +191,7 @@ private fun EmptyCameraState(onPair: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 20.dp),
+            .padding(top = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         IconBadge(icon = Icons.Filled.LocationOn, size = 88.dp)
@@ -317,7 +317,7 @@ private fun CameraHero(
         color = containerColor,
         contentColor = contentColor
     ) {
-        Column(modifier = Modifier.padding(24.dp)) {
+        Column(modifier = Modifier.padding(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     HeroStatusPill(
                         state = state,
@@ -343,7 +343,7 @@ private fun CameraHero(
                 }
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    text = camera.name,
+                    text = camera.displayName,
                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = contentColor,
                     maxLines = 2,

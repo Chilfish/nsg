@@ -109,6 +109,7 @@ private fun ConnectedApp(viewModel: MainViewModel) {
             onAutoExtract = { viewModel.onAutoExtractClicked(it) },
             onSetDefault = { viewModel.onSetDefaultCamera(it) },
             onDelete = { viewModel.onDeleteCamera(it) },
+            onCameraAliasChange = { camera, alias -> viewModel.onCameraAliasChanged(camera, alias) },
             onResetPairing = { viewModel.onResetPairingClicked() },
             onRemovePairingData = { viewModel.onRemovePairingData(it) },
             onConnectWithFixedId = { viewModel.onConnectWithFixedIdClicked() },

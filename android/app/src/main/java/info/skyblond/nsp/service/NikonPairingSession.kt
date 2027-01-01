@@ -610,7 +610,7 @@ class NikonPairingSession(
                     try { bleScanner.stopScan(callback) } catch (_: Exception) {}
                     reconnectScanCallback = null
                     testFixedIdentity = false
-                    host.log(context.getString(R.string.log_camera_not_in_pairing_mode, camera.name))
+                    host.log(context.getString(R.string.log_camera_not_in_pairing_mode, camera.displayName))
                     host.updateState(ConnectionState.Idle)
                 }
             }
@@ -634,7 +634,7 @@ class NikonPairingSession(
             val targetCamera = savedCamera ?: settings.loadSavedCameras().firstOrNull()
             if (targetCamera != null) {
                 removeBondedDevicesForCamera(targetCamera, settings.spoofControllerName())
-                host.log(context.getString(R.string.log_reset_pairing_bond_removed, targetCamera.name))
+                host.log(context.getString(R.string.log_reset_pairing_bond_removed, targetCamera.displayName))
                 settings.removeCamera(targetCamera)
                 host.refreshSavedCameras()
             } else {
