@@ -483,7 +483,7 @@ class NikonAppFlowTest {
         // Back arrow returns home.
         rule.onNodeWithContentDescription(text(R.string.cd_back)).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(text(R.string.home_title)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.app_name)).assertIsDisplayed()
     }
 
     @Test
@@ -506,7 +506,7 @@ class NikonAppFlowTest {
         rule.onNodeWithText(text(R.string.settings_title)).assertIsDisplayed()
 
         pressBack()
-        rule.onNodeWithText(text(R.string.home_title)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.app_name)).assertIsDisplayed()
     }
 
     // -------------------------------------------------------------------------
@@ -549,7 +549,7 @@ class NikonAppFlowTest {
         rule.onNodeWithText(text(R.string.settings_title)).assertIsDisplayed()
         rule.onNodeWithContentDescription(text(R.string.cd_back)).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(text(R.string.home_title)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.app_name)).assertIsDisplayed()
     }
 
     // -------------------------------------------------------------------------

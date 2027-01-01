@@ -140,7 +140,7 @@ private fun HomeHeader(onOpenSettings: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = stringResource(R.string.home_title),
+            text = stringResource(R.string.app_name),
             style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.SemiBold),
             modifier = Modifier.weight(1f)
         )
