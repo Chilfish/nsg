@@ -70,7 +70,8 @@ import org.json.JSONObject
 
 const val APP_REPOSITORY_URL = "https://github.com/Chilfish/nsg"
 const val APP_REPOSITORY_ISSUES_URL = "$APP_REPOSITORY_URL/issues"
-const val APP_LICENSE_URL = "$APP_REPOSITORY_URL/blob/main/LICENSE"
+const val APP_UPSTREAM_URL = "https://github.com/hurui200320/nsg"
+const val APP_LICENSE_URL = "$APP_REPOSITORY_URL/blob/master/LICENSE"
 const val APP_LICENSE_NAME = "GNU AGPL-3.0-only"
 
 /** One third-party project from `res/raw/dependencies.json`. */
@@ -142,6 +143,12 @@ fun AboutScreen(
                     subtitle = stringResource(R.string.about_source_code_body),
                     icon = { Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     onClick = { onOpenUrl(APP_REPOSITORY_URL) }
+                )
+                AboutLinkRow(
+                    title = stringResource(R.string.about_upstream_project),
+                    subtitle = stringResource(R.string.about_upstream_project_body),
+                    icon = { Icon(Icons.Filled.Info, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    onClick = { onOpenUrl(APP_UPSTREAM_URL) }
                 )
                 AboutLinkRow(
                     title = stringResource(R.string.about_report_issue),

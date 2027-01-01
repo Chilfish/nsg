@@ -296,18 +296,20 @@
     <string name="about_section_links">链接</string>
     <string name="about_source_code">源代码</string>
     <string name="about_source_code_body">github.com/Chilfish/nsg</string>
+    <string name="about_upstream_project">上游项目</string>
+    <string name="about_upstream_project_body">github.com/hurui200320/nsg</string>
     <string name="about_report_issue">反馈问题</string>
     <string name="about_report_issue_body">github.com/Chilfish/nsg/issues</string>
     <string name="about_section_license">许可</string>
     <string name="about_license">许可协议 — %1$s</string>
-    <string name="about_license_body">自由软件，源代码托管在 GitHub</string>
+    <string name="about_license_body">AGPL-3.0 自由软件，源代码托管在 GitHub</string>
     <string name="about_open_source_licenses">开源许可</string>
     <plurals name="about_open_source_licenses_count">
         <item quantity="other">本应用使用了 %1$d 个库</item>
     </plurals>
     <string name="about_open_source_licenses_empty">没有可显示的开源许可。</string>
     <string name="about_view_project">查看项目</string>
-    <string name="about_credits">地图数据来自 OpenFreeMap 与 OpenStreetMap 贡献者、高德（AutoNavi）和 Google，具体取决于所选地图源。SnapBridge 配对协议研究来自 gkoh/furble。Nikon 与 SnapBridge 是尼康公司的商标；本应用与尼康公司无关。</string>
+    <string name="about_credits">本项目基于 Rui Hu 及贡献者的 nsg（github.com/hurui200320/nsg）。地图数据来自 OpenFreeMap 与 OpenStreetMap 贡献者、高德（AutoNavi）和 Google，具体取决于所选地图源。SnapBridge 配对协议研究来自 gkoh/furble。Nikon 与 SnapBridge 是尼康公司的商标；本应用与尼康公司无关。</string>
     <string name="about_disclaimer">与尼康公司无关。</string>
 
     <!-- Update check (About screen, manual only) -->

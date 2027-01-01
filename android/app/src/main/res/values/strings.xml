@@ -297,11 +297,13 @@
     <string name="about_section_links">Links</string>
     <string name="about_source_code">Source code</string>
     <string name="about_source_code_body">github.com/Chilfish/nsg</string>
+    <string name="about_upstream_project">Upstream project</string>
+    <string name="about_upstream_project_body">github.com/hurui200320/nsg</string>
     <string name="about_report_issue">Report an issue</string>
     <string name="about_report_issue_body">github.com/Chilfish/nsg/issues</string>
     <string name="about_section_license">Licence</string>
     <string name="about_license">Licence — %1$s</string>
-    <string name="about_license_body">Free software, with the source available on GitHub</string>
+    <string name="about_license_body">Free software under AGPL-3.0, with the source available on GitHub</string>
     <string name="about_open_source_licenses">Open source licences</string>
     <plurals name="about_open_source_licenses_count">
         <item quantity="one">%1$d library used in this app</item>
@@ -309,7 +311,7 @@
     </plurals>
     <string name="about_open_source_licenses_empty">No third-party licences to show.</string>
     <string name="about_view_project">View project</string>
-    <string name="about_credits">Map data: OpenFreeMap and OpenStreetMap contributors, AMap (AutoNavi) and Google, depending on the selected map source. SnapBridge pairing protocol research by gkoh/furble. Nikon and SnapBridge are trademarks of Nikon Corporation; this app is not affiliated with Nikon.</string>
+    <string name="about_credits">Based on nsg by Rui Hu and contributors (github.com/hurui200320/nsg). Map data: OpenFreeMap and OpenStreetMap contributors, AMap (AutoNavi) and Google, depending on the selected map source. SnapBridge pairing protocol research by gkoh/furble. Nikon and SnapBridge are trademarks of Nikon Corporation; this app is not affiliated with Nikon.</string>
     <string name="about_disclaimer">Not affiliated with Nikon Corporation.</string>
 
     <!-- Update check (About screen, manual only) -->
