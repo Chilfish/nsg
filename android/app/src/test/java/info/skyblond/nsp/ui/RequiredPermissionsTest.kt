@@ -35,11 +35,21 @@ class RequiredPermissionsTest {
 
     @Test
     fun android13AndAboveIncludePostNotifications() {
-        for (sdk in listOf(Build.VERSION_CODES.TIRAMISU, Build.VERSION_CODES.UPSIDE_DOWN_CAKE, Build.VERSION_CODES.BAKLAVA)) {
+        for (sdk in listOf(Build.VERSION_CODES.TIRAMISU, Build.VERSION_CODES.UPSIDE_DOWN_CAKE, Build.VERSION_CODES.BAKLAVA, 37)) {
             val permissions = RequiredPermissions.runtimeForSdk(sdk).toSet()
             assertTrue(Manifest.permission.BLUETOOTH_SCAN in permissions)
             assertTrue(Manifest.permission.BLUETOOTH_CONNECT in permissions)
             assertTrue(Manifest.permission.POST_NOTIFICATIONS in permissions)
         }
+    }
+
+    @Test
+    fun android17RequestsLocalNetworkPermission() {
+        val permissions = RequiredPermissions.runtimeForSdk(37).toSet()
+        assertTrue(RequiredPermissions.LOCAL_NETWORK_PERMISSION in permissions)
+        assertTrue(Manifest.permission.BLUETOOTH_SCAN in permissions)
+        assertTrue(Manifest.permission.BLUETOOTH_CONNECT in permissions)
+        val android16 = RequiredPermissions.runtimeForSdk(36).toSet()
+        assertFalse(RequiredPermissions.LOCAL_NETWORK_PERMISSION in android16)
     }
 }

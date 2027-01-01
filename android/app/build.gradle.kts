@@ -13,9 +13,10 @@ android {
 
     defaultConfig {
         applicationId = "info.skyblond.nsp"
-        // Support Android 7 (API 24)+ so an old spare phone can act as the GPS device
-        minSdk = 24
-        targetSdk = 36
+        // Android 13 (API 33)+: matches the modern Bluetooth API surface the app already uses
+        // (BLUETOOTH_SCAN/CONNECT, POST_NOTIFICATIONS) and keeps the target floor current.
+        minSdk = 33
+        targetSdk = 37
         versionCode = 3
         versionName = "1.0.2"
 
@@ -58,6 +59,11 @@ android {
         }
     }
     buildTypes {
+        debug {
+            // dev suffix: installs alongside a release build without clobbering its data
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+        }
         release {
             // Signed only when NSG_SIGN_RELEASE=true via signingConfigs.release;
             // always unsigned otherwise so clones build with zero setup.
@@ -75,8 +81,7 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
-        // java.time is used (ZonedDateTime/Instant/DateTimeFormatter) but only exists
-        // on API 26+; desugar it so Android 7 (API 24) works as promised.
+        // java.time is available natively on API 26+; desugaring is kept for older toolchains.
         isCoreLibraryDesugaringEnabled = true
     }
     buildFeatures {
@@ -99,6 +104,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.service)
     implementation(libs.kotlinx.coroutines.android)
     testImplementation(libs.junit)
+    testImplementation("org.json:json:20180130")
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)

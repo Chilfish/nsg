@@ -57,9 +57,21 @@ object RequiredPermissions {
         if (sdkInt >= Build.VERSION_CODES.TIRAMISU) {
             permissions += Manifest.permission.POST_NOTIFICATIONS
         }
+        // Android 17 (API 37+) blocks local network access (including Bluetooth GATT and
+        // discovery) unless ACCESS_LOCAL_NETWORK is held. The app targets API 37, so it is a
+        // hard requirement: request it wherever the platform knows about it.
+        if (sdkInt >= ANDROID_17_SDK) {
+            permissions += LOCAL_NETWORK_PERMISSION
+        }
         return permissions.toTypedArray()
     }
 
+    const val ANDROID_17_SDK = 37
+    const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
+
+    // ACCESS_LOCAL_NETWORK is part of the NEARBY_DEVICES group and is pre-granted as soon as
+    // BLUETOOTH_SCAN/CONNECT are granted; on Android 17 a separate prompt appears if they were
+    // granted on an older OS version, so it is requested explicitly alongside the others.
     fun allGranted(context: Context): Boolean {
         return runtime.all {
             ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
@@ -78,7 +90,9 @@ fun PermissionHandler(
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
-        granted = result.values.all { it }
+        // Re-check instead of trusting the result map: a user who only declines local network
+        // access on Android 17+ should still be able to use the app (minus Bluetooth).
+        granted = RequiredPermissions.allGranted(context)
         if (granted) {
             onPermissionsGranted?.invoke()
         }
