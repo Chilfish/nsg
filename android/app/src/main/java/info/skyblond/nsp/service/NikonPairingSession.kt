@@ -15,6 +15,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.SystemClock
 import android.os.ParcelUuid
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -80,6 +81,7 @@ class NikonPairingSession(
     private var idWriteTimeoutJob: kotlinx.coroutines.Job? = null
     private var bondingTimeoutJob: kotlinx.coroutines.Job? = null
     private var bondPollJob: kotlinx.coroutines.Job? = null
+    private var lastBondedAt: Long = 0L
     private var discoveryReceiver: BroadcastReceiver? = null
     private var discoveryRestartJob: kotlinx.coroutines.Job? = null
     private var isAwaitingBond: Boolean = false
@@ -1023,58 +1025,33 @@ class NikonPairingSession(
                         Log.d(TAG, "Disconnected while waiting for classic bond - keeping state")
                     } else if (reconnectScanCallback != null) {
                         Log.d(TAG, "Disconnected while reconnect scan in flight - keeping state")
-                    } else {
+                    } else if (!userDisconnected && !autoExtractActive && savedCamera != null &&
+                        isSessionEstablished() && !handshakeJustCompleted()
+                    ) {
+                        scheduleReconnectAfterDrop()
+                        return@launch
+                    } else if (isHandshakePhaseState()) {
+                        // The link dropped before the session was usable. Retry once for an
+                        // existing pairing, then surface the error instead of hanging.
                         val target = savedCamera
-                        val wasReady = pairingStep >= 6 ||
-                            host.currentState() is ConnectionState.Ready ||
-                            host.currentState() is ConnectionState.Busy
-                        if (!userDisconnected && !autoExtractActive && target != null && wasReady) {
-                            host.onSessionDisconnected()
-                            host.updateState(ConnectionState.Connecting)
+                        if (!userDisconnected && target != null && pairingMode == PairingMode.RECONNECT &&
+                            discoverRetryCount < MAX_DISCOVERY_RETRIES
+                        ) {
+                            discoverRetryCount++
                             host.log(context.getString(R.string.log_camera_disconnected_reconnecting))
                             bleManager?.close()
                             bleManager = null
-                            pairingMode = PairingMode.RECONNECT
                             pairingStep = 0
-                            subscriptionPhase = false
-                            pendingStage1Write = 0
-                            pendingStage3Write = 0
-                            pendingIdWrite = 0
-                            handshakeJob?.cancel()
                             reconnectDelayJob?.cancel()
                             reconnectDelayJob = scope.launch {
                                 delay(1_000)
-                                if (!userDisconnected && reconnectScanCallback == null) {
-                                    startReconnectScan(target)
-                                }
+                                if (!userDisconnected) startReconnectScan(target)
                             }
                             return@launch
-                        } else if (host.currentState() is ConnectionState.Connecting ||
-                            host.currentState() is ConnectionState.Discovering ||
-                            host.currentState() is ConnectionState.Pairing
-                        ) {
-                            // The link dropped before the session was usable. Retry once for an
-                            // existing pairing, then surface the error instead of hanging.
-                            val target = savedCamera
-                            if (!userDisconnected && target != null && pairingMode == PairingMode.RECONNECT &&
-                                discoverRetryCount < MAX_DISCOVERY_RETRIES
-                            ) {
-                                discoverRetryCount++
-                                host.log(context.getString(R.string.log_camera_disconnected_reconnecting))
-                                bleManager?.close()
-                                bleManager = null
-                                pairingStep = 0
-                                reconnectDelayJob?.cancel()
-                                reconnectDelayJob = scope.launch {
-                                    delay(1_000)
-                                    if (!userDisconnected) startReconnectScan(target)
-                                }
-                                return@launch
-                            }
-                            host.updateState(ConnectionState.Error(context.getString(R.string.error_camera_disconnected)))
-                        } else {
-                            host.updateState(ConnectionState.Error(context.getString(R.string.error_camera_disconnected)))
                         }
+                        host.updateState(ConnectionState.Error(context.getString(R.string.error_camera_disconnected)))
+                    } else {
+                        host.updateState(ConnectionState.Error(context.getString(R.string.error_camera_disconnected)))
                     }
                     host.onSessionDisconnected()
                 }
@@ -1088,6 +1065,16 @@ class NikonPairingSession(
                         // BLE dropped during the classic bonding hand-off on a brand-new camera —
                         // expected, since we disconnect GATT to let bonding proceed.
                         Log.d(TAG, "BLE dropped during bonding; waiting for classic bond")
+                    } else if (isSupervisionDrop(event.message) &&
+                        !userDisconnected && !autoExtractActive &&
+                        savedCamera != null && isSessionEstablished() && !handshakeJustCompleted()
+                    ) {
+                        // The peer closed the link on its own (status=19, GATT_CONN_TERMINATE_PEER_USER).
+                        // On API 33+ that arrives as an error status on onConnectionStateChange
+                        // rather than a plain Disconnected event, so route it through the same
+                        // reconnect path instead of surfacing a fatal error.
+                        Log.d(TAG, "Peer terminated established link; reconnecting: ${event.message}")
+                        scheduleReconnectAfterDrop()
                     } else if (
                         event.message.contains("Connection state change") &&
                         savedCamera != null &&
@@ -1110,6 +1097,70 @@ class NikonPairingSession(
                         host.updateState(ConnectionState.Error(event.message))
                     }
                 }
+            }
+        }
+    }
+
+    /** True once the session has handed off to the classic bond / entered Ready. */
+    private fun isSessionEstablished(): Boolean =
+        pairingStep >= 6 ||
+            host.currentState() is ConnectionState.Ready ||
+            host.currentState() is ConnectionState.Busy
+
+    private fun isHandshakePhaseState(): Boolean =
+        host.currentState() is ConnectionState.Connecting ||
+            host.currentState() is ConnectionState.Discovering ||
+            host.currentState() is ConnectionState.Pairing
+
+    /**
+     * "Connection state change error: status=19" is the peer closing the link (HCI 0x13,
+     * remote user terminated) rather than a failed connect. The camera does this when it drops
+     * out of its connected screen or after the handshake hand-off.
+     */
+    private fun isSupervisionDrop(message: String): Boolean =
+        message.contains("Connection state change error: status=19")
+
+    /**
+     * The camera tears down the GATT link right after the handshake completes; Android
+     * delivers that as a disconnect within a few hundred ms of onBonded. Reconnecting then
+     * would fight the camera's own hand-off, so short-lived disconnects are ignored.
+     */
+    private fun handshakeJustCompleted(): Boolean =
+        lastBondedAt != 0L && SystemClock.elapsedRealtime() - lastBondedAt < 2_000L
+
+    /**
+     * Tears down a dropped link and schedules a reconnect scan for the saved camera. Shared
+     * by the Disconnected event and the supervision-drop error path so both use the same
+     * 1 s backoff and only one reconnect scan can be in flight at a time.
+     */
+    private fun scheduleReconnectAfterDrop() {
+        val target = savedCamera
+        if (target == null) {
+            host.onSessionDisconnected()
+            host.updateState(ConnectionState.Error(context.getString(R.string.error_camera_disconnected)))
+            return
+        }
+        if (reconnectDelayJob?.isActive == true || reconnectScanCallback != null) {
+            Log.d(TAG, "Reconnect already scheduled or in flight; ignoring duplicate disconnect")
+            return
+        }
+        host.onSessionDisconnected()
+        host.updateState(ConnectionState.Connecting)
+        host.log(context.getString(R.string.log_camera_disconnected_reconnecting))
+        bleManager?.close()
+        bleManager = null
+        pairingMode = PairingMode.RECONNECT
+        pairingStep = 0
+        subscriptionPhase = false
+        pendingStage1Write = 0
+        pendingStage3Write = 0
+        pendingIdWrite = 0
+        handshakeJob?.cancel()
+        reconnectDelayJob?.cancel()
+        reconnectDelayJob = scope.launch {
+            delay(1_000)
+            if (!userDisconnected && reconnectScanCallback == null) {
+                startReconnectScan(target)
             }
         }
     }
@@ -1537,6 +1588,7 @@ class NikonPairingSession(
         bondingTimeoutJob?.cancel()
         stopClassicDiscovery()
         isAwaitingBond = false
+        lastBondedAt = SystemClock.elapsedRealtime()
         Log.d(TAG, "onBonded: mode=$pairingMode")
         if (currentDevice != null && currentStage1 != null && !testFixedIdentity) {
             val classic = classicDevice
