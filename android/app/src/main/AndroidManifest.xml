@@ -25,9 +25,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
-    <!-- Internet is used for manual update checks and for map tiles/style data requested by the
-         optional live map from the map source selected in Settings. Nothing else reads the network.
-         ACCESS_NETWORK_STATE only feeds the map's offline/availability badge. -->
+    <!-- Internet is used for two things: manual update checks on the About screen, and map
+         style/tile requests from the selected map source while the live map is shown. Turning off
+         Settings -> Map -> Show map preview hides the map and stops map traffic. Camera traffic
+         uses Bluetooth only. ACCESS_NETWORK_STATE only feeds the map's offline/availability badge. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Hand a downloaded APK to the system installer (user confirms the install dialog). -->
