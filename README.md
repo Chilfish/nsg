@@ -1,68 +1,74 @@
 # nsg - Nikon Smart GPS
 
-An alternative for Nikon's SnapBridge, which provide GPS location to Z cameras via the bluetooth smart mode (the mode you connect with SnapBridge).
+An alternative to Nikon's SnapBridge that sends GPS location to Nikon Z cameras over Bluetooth smart-device mode.
 
-## Why?
+## Relationship to upstream
 
-I own Z 50 II and Z 8 camera, and I'm living in China. China has a law to forbiden all cameras from having built-in GPS for some reason. A workaround is using SnapBridge to provide GPS locations. However, on my Samsung, it's not stable (often disconnected from camera), and consume a lot of battery.
+This repository is a fork of [hurui200320/nsg](https://github.com/hurui200320/nsg), maintained by [Chilfish](https://github.com/Chilfish). Upstream is Rui Hu's original project: the iOS app, the ESP32 firmware, the Kotlin PoC, and the Android implementation written by [HowenXu](https://github.com/HowenXu) and merged through upstream pull requests.
 
-With my new Z8, I'm thinking maybe I can made my own GPS using the 10 pin connector since it's talking NEMA-0183 at 4800 bps. But sadly the Chinese firmware blocks the GPS setting, so even you have Z9, which has built-in GPS, you can't use it.
+The fork starts at upstream commit `9edc7e5` (2026-12-21) and diverges from there:
 
-So for me, and other Chinese users, SnapBridge is the only way to feed GPS into the camera and geotagging the photo.
+- Android is developed here: live location map, background location pause, grouped Settings hub, and the release and in-app update flow.
+- iOS and ESP32 code comes from upstream. Only shared toolchain pins were updated.
+- Upstream fixes are ported when they apply, such as the GATT queue hardening from upstream PR #34. Fork changes are not sent upstream automatically.
+- Android releases, update manifests and release notes are published from this fork's [Releases](https://github.com/Chilfish/nsg/releases).
+
+As of 2027-01-01 the fork is 58 commits ahead of the fork point (41 under `android/`), with 11 upstream commits not merged. See [upstream master](https://github.com/hurui200320/nsg/commits/master) for comparison.
+
+## Why this project exists
+
+SnapBridge often drops the Bluetooth link and drains the battery, and cameras sold in China have no built-in GPS. This fork keeps the upstream protocol work and rewrites the Android app with modern Android design: Material 3 Expressive, a grouped Settings hub, a live location map, and background location that pauses when no camera is connected.
+
+The current build has been tested with a Nikon Z30 on an Android 17 phone.
 
 ## Android
 
-The Android implementation is complete and ready to use. It is based on the reverse engineering from [gkoh/furble](https://github.com/gkoh/furble), and has been verified to work with the Nikon Z7 II and Z30 (and should support any Z camera with SnapBridge smart-device mode).
+The Android app is the main focus of this fork. It pairs new cameras, reconnects to saved ones, injects real GPS and network location over Bluetooth, syncs the phone clock, pauses location in the background when no camera is connected, and shows a live map from keyless sources. It runs as a low-power foreground service; the current build is tested with a Nikon Z30 on an Android 17 phone.
 
-It can pair with new cameras and connect to saved ones over Bluetooth, inject real GPS (plus network location) into the camera with a configurable update cadence, sync the phone clock, run as a low-power foreground service in the background, recover the SnapBridge device ID so you can switch between this app and SnapBridge without deleting any pairing records, show a live location map from keyless sources, and wake a powered-on sleeping camera over Bluetooth for a short window after user activity. Map tiles and manual update checks are the only network traffic; see [network use](android/README.md#network-use). The UI is built with Material 3 Expressive Compose and covered by Compose previews and instrumented UI flow tests.
+The UI uses Material 3 Expressive Compose. Map tiles and manual update checks are the only network traffic; see [network use](android/README.md#network-use).
 
-Full documentation is in [android/README.md](android/README.md) (中文版见 [android/README.zh-CN.md](android/README.zh-CN.md)). Investigation notes: [Android 17 pairing notes](doc/android17-pairing-notes.md), [camera standby wake notes](doc/android-standby-wake.md), the [Nikon Z protocol reference](doc/nikon-z-gps.md), and the [UI design guidelines](doc/ui-design/README.md). Release and manual in-app update flow: [doc/release.md](doc/release.md). Version history: [CHANGELOG.md](CHANGELOG.md).
+Full documentation: [android/README.md](android/README.md) (Chinese: [android/README.zh-CN.md](android/README.zh-CN.md)). Related documents: [Android 17 pairing notes](doc/android17-pairing-notes.md), [camera standby wake notes](doc/android-standby-wake.md), [Nikon Z protocol reference](doc/nikon-z-gps.md), [UI design guidelines](doc/ui-design/README.md), [release and update flow](doc/release.md), and [CHANGELOG.md](CHANGELOG.md).
 
-- 中文版：[**使用教程**](android/README.zh-CN.md#%E4%BD%BF%E7%94%A8%E6%95%99%E7%A8%8B)
-- English: [**Usage Tutorial**](android/README.md#usage)
-
-This Android section is maintained by [HowenXu](https://github.com/HowenXu).
-
-> **中文版**：安卓端实现已完整可用。它基于 [gkoh/furble](https://github.com/gkoh/furble) 的逆向成果，已在尼康 Z7 II 和 Z30 上验证可用（理论上支持所有带 SnapBridge 智能设备模式的 Z 相机）。它可以配对全新相机并连接已保存的相机，通过蓝牙注入真实 GPS（含网络定位）并支持配置更新频率，同步手机时钟，以后台低功耗前台服务方式持续运行，自动恢复 SnapBridge 设备标识（无需删除配对记录），显示使用免密钥地图源的实时位置地图，并在用户近期活动后短时间通过蓝牙唤醒开机休眠中的相机。联网只用于地图瓦片和手动检查更新，详见[网络使用](android/README.zh-CN.md#%E7%BD%91%E7%BB%9C%E4%BD%BF%E7%94%A8)。界面使用 Material 3 Expressive Compose，配有 Compose 预览和端到端 UI 流程测试。完整文档见 [android/README.md](android/README.md)（中文版见 [android/README.zh-CN.md](android/README.zh-CN.md)）。调研笔记见 [Android 17 配对笔记](doc/android17-pairing-notes.md)、[相机休眠唤醒笔记](doc/android-standby-wake.md) 和 [尼康 Z 协议参考](doc/nikon-z-gps.md)，界面规范见 [界面设计规范](doc/ui-design/README.md)，发布与手动更新流程见 [发布流程](doc/release.md)，版本记录见 [CHANGELOG.md](CHANGELOG.md)。
-> - 中文版：[**使用教程**](android/README.zh-CN.md#%E4%BD%BF%E7%94%A8%E6%95%99%E7%A8%8B)
-> - English: [**Usage Tutorial**](android/README.md#usage)
-> - 本 Android 部分由 [HowenXu](https://github.com/HowenXu) 维护。
+- 中文版：[**使用教程**](android/README.zh-CN.md#使用)
+- English: [**Usage guide**](android/README.md#use)
 
 ## iOS
 
-The iOS app provides GPS location from your iPhone to Nikon cameras over Bluetooth smart-device mode. It supports camera pairing, automatic reconnection to saved cameras, GPS sync with background location updates, a map preview, and configurable sending intervals and accuracy thresholds.
+The iOS app provides GPS location from an iPhone to Nikon cameras over Bluetooth smart-device mode. It supports camera pairing, automatic reconnection to saved cameras, GPS sync with background location updates, a map preview, and configurable sending intervals and accuracy thresholds.
 
 The app is distributed as source code. Build, sign, and install it on your own iPhone using Xcode and your Personal Team. See the iOS documentation for setup, signing, permissions, and screenshots:
 
 - 中文版：[**使用教程**](ios/README.zh-CN.md)
 - English: [**README**](ios/README.md)
 
-## Kotlin PoC (Linux only, require Bluez)
+## Kotlin PoC (Linux only, requires BlueZ)
 
-Apparently Android's BLE and BT stack is not easy to use. Using it as a PoC defeat the purpose of clean code just focusing on the core features. So, as a backend developer, I decide to use whatever I'm comfortable: the good old JVM.
+Android's BLE stack is awkward to work with, so the core protocol started as a JVM proof of concept. The Kotlin PoC can pair new devices (tested with a Z 50 II and a Z 8), connect to saved devices, and send fake GPS payloads to the camera.
 
-Currently the kotlin PoC can pair new devices (test with Z50II and Z8) and connecting to saved devices. Also can send fake GPS payload to the camera.
+TODO: reconnect automatically when the camera wakes from idle, and support more than one BLE device at a time.
 
-TODO: make it more robus? Like auto-reconnect when camera wakes up from idle. Also maybe connecting to multiple BLE devices?
+## ESP32
 
-## ESP32 (The final product)
+The dedicated hardware runs on the ESP32. The M5StackS3/CoreS3 idea was dropped because the ESP32-S3 supports BLE only and lacks Bluetooth Classic, which the Nikon smart-device protocol needs for bonding. The original ESP32 has both BLE and Bluetooth Classic, so it is the target platform.
 
-The dedicated hardware runs on the ESP32. The original M5StackS3/CoreS3 idea was ruled out because the ESP32-S3 only supports BLE and does not have Bluetooth Classic, which the Nikon smart-device protocol requires for bonding. The original ESP32 has both BLE and Bluetooth Classic, which is why it is the target platform.
+The project moved from PlatformIO to [pioarduino](https://github.com/pioarduino/platform-espressif32) because the PlatformIO ESP32 platform stays on an older arduino-esp32 release.
 
-Moved from PlatformIO to [pioarduino](https://github.com/pioarduino/platform-espressif32) because platformio sucks. They stay at old version of arduino-esp32. The pioarduino fixed this.
+The firmware can pair new cameras, talk to a u-blox GNSS module, parse NMEA and send TIME and GEO payloads over BLE. It runs on the ESP32 WROOM 32E; see [esp32/README.md](esp32/README.md) for details.
 
-The code is pretty much finished, it can pair new cameras, talk to a UBlox GNSS module, parse NMEA and send TIME and GEO payload over BLE. It runs on the ESP32 WROOM 32E; see `esp32/README.md` for details.
-
-## Known Camera Quirks
+## Known camera quirks
 
 ### LCD coordinate display
 
-The Nikon camera LCD shows GPS coordinates in **degrees + decimal minutes**, the same format used by the GPS payload this project's ESP32 device sends to the camera. However, the camera's rendering of the fractional minutes is buggy in some cases.
+The Nikon camera LCD shows GPS coordinates in **degrees + decimal minutes**, the same format the ESP32 device sends to the camera. Some fractional minutes render incorrectly.
 
-For example, a fractional minute of `51.002'` is shown on the camera LCD as `51.2'`, not `51.002'`. By contrast, `51.688'` is shown correctly as `51.688'`. The failure is not consistent — it appears to depend on the digits of the fractional part.
+For example, the camera shows `51.002'` as `51.2'`, while `51.688'` renders correctly. The failure is inconsistent and appears to depend on the digits of the fractional part.
 
-The value stored in the photo's EXIF tag is correct in both cases (verified with `exiftool`), so the geotagging is accurate. This is a display-only bug in the Nikon camera firmware, not a bug in this project's encoding. This is confirmed on both Z50II and Z8.
+The value stored in the photo's EXIF tag is correct in both cases (verified with `exiftool`), so geotagging is accurate. This is a display bug in the camera firmware, not in the payload encoding. Confirmed on a Z 50 II and a Z 8.
 
 ## Contributing
 
-Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) for how to build the project, report bugs, and submit changes. Contributors are listed in [CONTRIBUTORS.md](CONTRIBUTORS.md).
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for how to build the project, report bugs and submit changes. Contributors are listed in [CONTRIBUTORS.md](CONTRIBUTORS.md).
+
+## License
+
+This fork is released under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0). It is based on [hurui200320/nsg](https://github.com/hurui200320/nsg) by Rui Hu and contributors, also licensed under AGPL-3.0. Modifications in this fork are Copyright (C) 2027 [Chilfish](https://github.com/Chilfish/nsg). See [NOTICE](NOTICE) for details.

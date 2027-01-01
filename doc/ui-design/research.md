@@ -22,7 +22,7 @@
 | Topic | Consensus | How this app adopts it | Doc |
 | --- | --- | --- | --- |
 | Information hierarchy | One answer per screen; few size steps | Hero card + tiles + activity on Home | [patterns.md §4](./patterns.md#4-home-the-hero-first-layout) |
-| Progressive disclosure | Keep frequent items on top — details on demand | Camera details sheet; Advanced card in Settings | [patterns.md §5](./patterns.md#5-settings-sections), [patterns.md §7](./patterns.md#7-camera-details-sheet) |
+| Progressive disclosure | Keep frequent items on top — details on demand | Camera details sheet; Advanced subpage in Settings | [patterns.md §5](./patterns.md#5-settings-hub-and-subpages), [patterns.md §7](./patterns.md#7-camera-details-sheet) |
 | Cards vs lists | Cards for heterogeneous content; tonal surfaces within | `SectionCard` groups; `SavedCameraCard` rows inside one card | [components.md](./components.md) |
 | Dividers | Use only when spacing fails | No dividers; spacing + tone | [visual.md §6](./visual.md#6-anti-patterns) |
 | Color | Limited hues; semantic colors for state | Dynamic color + deep teal-blue fallback; status table | [visual.md §1](./visual.md#1-color) |
@@ -136,7 +136,7 @@ developer.android.com/design & quality guidelines):
 | Two-column tiles grid | Adopted | Removes the uniform single-column density without adding text |
 | `primaryContainer` hero when connected | Adopted | State visible from across the room; matches M3 "container" role |
 | NavigationRail for tablets | Deferred | Not needed yet; 640dp cap covers current users |
-| `material-icons-extended` | Rejected | Big dependency; four custom glyphs cover the gap |
+| `material-icons-extended` | Rejected | Big dependency; custom glyphs in `Glyphs.kt` cover the gap |
 
 ## 5. Review method
 

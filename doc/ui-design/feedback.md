@@ -25,7 +25,8 @@ They explain the value, not the button.
 
 - Copy states facts; no apologies or filler.
 - Empty states match data: no camera → pair; nothing saved → add.
-- No fake data, placeholder cards or skeletons.
+- No fake data or placeholder cards once a screen has data. The first Home load uses `HomeSkeleton`
+  and the map surface holds `MapSurfaceSkeleton`; both are documented in [patterns.md §4](./patterns.md#4-home-the-hero-first-layout).
 
 ## 2. Loading
 
@@ -35,6 +36,9 @@ They explain the value, not the button.
 - In-progress connection states (scanning, connecting, reconnecting, discovering, pairing, bonding)
   use `surfaceContainerHigh` on Home and show a "Disconnect" / cancel action; the user can always
   stop.
+- On cold start, Home keeps its header and background banner and shows the static `HomeSkeleton`
+  until the first service snapshot arrives. The map stays behind `MapSurfaceSkeleton` until its
+  style and the first camera position are ready, then fades in.
 - Content that refreshes in place keeps its last value and does not flash to a spinner (e.g. GPS
   location during reconnect).
 

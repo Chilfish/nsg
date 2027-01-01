@@ -32,7 +32,7 @@ Scaffold(contentPadding = padding) {          // insets from the system
 
 - No `TopAppBar`. The header is a plain `Row`: a `FilledTonalIconButton` for back/close/settings and
   the page title at `headlineLarge` SemiBold, 12dp apart.
-- Home: title "Your camera" (`home_title`) on the left, `FilledTonalIconButton(Settings)` on the
+- Home: app name (`app_name`) on the left, `FilledTonalIconButton(Settings)` on the
   right. Settings root: back button + "Settings". Settings subpages: back button + the subpage
   title (same `SettingsHeader` skeleton, back pops to the root). Pair: close button + "Pair a
   camera". Map: back button + "Location map".

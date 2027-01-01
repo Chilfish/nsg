@@ -4,6 +4,10 @@ The Android app is distributed as a GitHub Release asset (`nsg.apk`) next to a m
 in-app manual update check reads (`update-manifest.json`). No Play Store, no self-built update
 server. iOS is distributed as source (see `ios/README.md`).
 
+Releases are published from this fork only. Upstream [hurui200320/nsg](https://github.com/hurui200320/nsg)
+has its own history and release process; the install link and update manifest here point at this
+fork's Releases. See [Relationship to upstream](../README.md#relationship-to-upstream).
+
 ## 1. Version and tag
 
 `android/app/build.gradle.kts` is the single source for the version:

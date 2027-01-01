@@ -6,6 +6,27 @@ in Chinese and English. Format follows [Keep a Changelog](https://keepachangelog
 
 ## Unreleased
 
+### Added
+
+- Live location map on Home and a full-screen Map page with selectable keyless sources: OpenFreeMap globally, AMap in mainland China (GCJ-02 display only) and Google elsewhere. Map hosts, requests and the way to turn map traffic off are documented under [Network use](android/README.md#network-use).
+- Location facts and **Send now** in Camera details, plus a detailed location status in Home and Settings (off, paused, finding, sharing, services off, permission denied, approximate only).
+- **Use GPS** switch and **Sending accuracy** setting (10, 20, 50 or 100 m); automatic sends skip fixes with a larger horizontal error.
+- Settings hub with grouped categories (Camera, Location, App, About) and focused subpages for Cameras, Connection & sync, Location, Map, Background & permissions and Advanced; each hub row shows a live summary.
+
+### Changed
+
+- Location acquisition requires **Use GPS** and either the app in the foreground or an active camera session (connected, connecting, reconnecting or bonding). In the background with no camera session, location updates and the keep-alive loop pause, Home shows "Paused until a camera connects" and the notification shows the camera/watcher state. Turning **Use GPS** on in the background without a camera stays paused until the app returns to the foreground or a camera connects.
+- Every new connection, manual sync and manual send writes the latest known fix without a freshness or accuracy gate. Continuous automatic sends keep freshness, accuracy, distance and interval limits. Fixes without altitude are accepted and encoded at zero altitude.
+- Home shows one location status line per state and a "Last sent" timestamp while sharing. The persistent "Sent to camera" line moved into the timestamp.
+- Home shows a skeleton until the first service state loads. The map stays behind a neutral placeholder and fades in after its style and first camera position are ready. The connectivity chip appears only when the map is offline or its data is unavailable.
+- GEO writes wait for camera acknowledgement before updating the sent state, throttling and the per-session sent count.
+
+### Fixed
+
+- Manual send refuses without a usable fix instead of sending a random placeholder payload.
+- GATT writes run through a queue with an operation watchdog, retries and stale-callback guards (ported from upstream PR #34); a dropped write no longer stalls pairing.
+- The Home header shows the app name instead of "Your camera".
+
 ## 1.1.0 - 2027-01-01
 
 First release published from `Chilfish/nsg` with the signed APK and `update-manifest.json` attached.

@@ -2,7 +2,7 @@
 
 First off, thanks for taking the time to contribute!
 
-This guide covers how to build the project, report bugs, and submit changes. Please also read:
+This guide covers how to build the project, report bugs, and submit changes. This repository is a fork of [hurui200320/nsg](https://github.com/hurui200320/nsg); the Android app is developed here and its issues and pull requests belong in this repository. See [Relationship to upstream](README.md#relationship-to-upstream) for details. Please also read:
 
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — how we treat each other
 - [STYLE_GUIDE.md](STYLE_GUIDE.md) — code style rules (English only)
@@ -13,7 +13,7 @@ This guide covers how to build the project, report bugs, and submit changes. Ple
 - `android/` — the Android app that feeds GPS data to Nikon Z-series cameras over Bluetooth smart-device mode.
 - `esp32/` — the ESP32 firmware, the final product. See `esp32/README.md` for supported boards and build environments.
 - `kotlin-poc/` — a Linux PoC (requires BlueZ). **Legacy**: it is no longer the development focus, but contributions are still accepted.
-- `doc/` — protocol reverse-engineering notes (`doc/nikon-z-gps.md`), Android PoC design (`doc/android-poc.md`), and Android investigation notes (`doc/android17-pairing-notes.md`, `doc/android-standby-wake.md`).
+- `doc/` — protocol reverse-engineering notes (`doc/nikon-z-gps.md`), Android PoC design (`doc/android-poc.md`), Android investigation notes (`doc/android17-pairing-notes.md`, `doc/android-standby-wake.md`), UI design guidelines (`doc/ui-design/README.md`) and release process (`doc/release.md`).
 
 The development focus is on `android/` and `esp32/`.
 

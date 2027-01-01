@@ -1,0 +1,13 @@
+nsg (this fork)
+Copyright (C) 2027 Chilfish <https://github.com/Chilfish/nsg>
+
+This repository is a fork of nsg by Rui Hu and contributors,
+https://github.com/hurui200320/nsg, licensed under the GNU Affero General
+Public License v3.0 (AGPL-3.0). See LICENSE for the full licence text.
+
+Modifications made in this fork since 2027-01-01 are released under
+AGPL-3.0 as well. The corresponding source is this repository.
+
+Third-party notices:
+- ios/NSG/Location/GCJ02CoordinateConverter.swift is MIT licensed; see the
+  file header for the full notice.

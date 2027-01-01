@@ -10,8 +10,8 @@
 | Document | Content | Read when |
 | --- | --- | --- |
 | [visual.md](./visual.md) | Color tokens, shape scale, spacing grid, typography, motion | Writing styles, changing tokens, reviewing visuals |
-| [components.md](./components.md) | `ScreenColumn`, `SectionCard`, `StatusPill`, `GlyphBadge`, `Glyphs.kt`, `AppLoadingIndicator` | Using or adding a shared UI component |
-| [patterns.md](./patterns.md) | Screen skeleton, page types, hero card, info tiles, settings rows, camera details sheet | Building a new screen or restructuring one |
+| [components.md](./components.md) | `ScreenColumn`, `SectionCard`, `StatusPill`, `GlyphBadge`, `Glyphs.kt`, `AppLoadingIndicator`, `Skeleton.kt`, `SettingsComponents.kt` | Using or adding a shared UI component |
+| [patterns.md](./patterns.md) | Screen skeleton, page types, hero card, info tiles, settings hub and subpages, camera details sheet | Building a new screen or restructuring one |
 | [information-density.md](./information-density.md) | One screen, one question; the four redundancy signals; the deletion checklist | After writing a screen, when reviewing UI |
 | [feedback.md](./feedback.md) | Empty, loading, error, blocking states, banners, status copy | Wiring data to UI, writing status text |
 | [interaction.md](./interaction.md) | Predictive back, navigation, sheets, Android 17 edge-to-edge, motion, accessibility | Wiring navigation, insets and gestures |
@@ -34,8 +34,8 @@ redesign logs. Screenshot references live in
    `AppShapes`; motion from `Motion`. Hex literals live only in `theme/Color.kt`.
 5. **Dynamic color, brand fallback.** API 31+ uses the wallpaper-derived scheme; older devices fall
    back to the deep teal-blue `AppLightColorScheme` / `AppDarkColorScheme`.
-6. **Components first.** Reuse `Components.kt` and `Glyphs.kt` before writing a new layout; no
-   synonym components.
+6. **Components first.** Reuse `Components.kt`, `Glyphs.kt`, `SettingsComponents.kt` and
+   `Skeleton.kt` before writing a new layout; no synonym components.
 7. **State is honest.** Loading, empty, asleep and error each have their own state. `0` appears only
    when it is really zero.
 8. **Docs are facts.** Paths, component names and tokens follow the code; change the doc with the
@@ -68,10 +68,10 @@ redesign logs. Screenshot references live in
 | Shapes | `AppShapes` 6 / 10 / 14 / 20 / 26dp; pages use 26 / 20 / 14 / 12dp + full pill |
 | Typography | `AppTypography = Typography()` (M3 Expressive scale); hierarchy from size, weight and `onSurfaceVariant` |
 | Layout | Single column, `ScreenColumn`, 16dp horizontal padding, 640dp max width, vertical scroll |
-| Icons | `material-icons-core` + `Glyphs.kt` (`CameraGlyph`, `ClockGlyph`, `BatteryGlyph`, `BluetoothGlyph`); no extended icon pack |
-| Feedback | `AppLoadingIndicator` (M3 Expressive `LoadingIndicator`), `StatusPill`, `CenteredMessage`, `BackgroundBanner` |
+| Icons | `material-icons-core` + `Glyphs.kt` (`CameraGlyph`, `ClockGlyph`, `BatteryGlyph`, `OfflineGlyph`, `ExpandGlyph`, `BluetoothGlyph`); no extended icon pack |
+| Feedback | `AppLoadingIndicator` (M3 Expressive `LoadingIndicator`), `StatusPill`, `CenteredMessage`, `BackgroundBanner`; `HomeSkeleton` and `MapSurfaceSkeleton` for first load |
 | Overlays | `ModalBottomSheet` for Camera details; `DropdownMenu` for per-camera actions; `AlertDialog` for destructive confirmation |
-| Navigation | Three screens in `NikonApp` (`Home`, `Pair`, `Settings`) switched with `AnimatedContent`; `PredictiveBackHandler` drives the back gesture |
+| Navigation | Five routes in `NikonApp` (`Home`, `Pair`, `Settings`, `About`, `Map`) switched with `AnimatedContent`; Settings keeps a nested `SettingsPage` stack (root hub → subpage); `PredictiveBackHandler` drives the back gesture |
 | Verification | `@PreviewTest` screenshots, `NikonAppFlowTest` e2e, unit tests, lint |
 
 ## 5. Maintenance

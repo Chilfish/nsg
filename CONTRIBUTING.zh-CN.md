@@ -2,7 +2,7 @@
 
 首先，感谢你花时间为这个项目做出贡献！
 
-本指南说明了如何构建项目、报告 bug 以及提交更改。请同时阅读：
+本指南说明了如何构建项目、报告 bug 以及提交更改。本仓库是 [hurui200320/nsg](https://github.com/hurui200320/nsg) 的 fork，Android 应用在这里开发，相关问题与 PR 请提交到本仓库。和上游的关系见[根目录 README](README.md#relationship-to-upstream)。请同时阅读：
 
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) —— 我们如何对待彼此
 - [STYLE_GUIDE.md](STYLE_GUIDE.md) —— 代码风格规范（仅英文）
@@ -15,7 +15,7 @@
 - `android/` —— Android 应用，通过蓝牙智能设备模式向尼康 Z 系列相机提供 GPS 数据。
 - `esp32/` —— ESP32 固件，即最终产品。支持的开发板与构建环境请参阅 `esp32/README.md`。
 - `kotlin-poc/` —— Linux 上的 PoC（需要 BlueZ）。**已弃用**：不再是开发重点，但仍接受贡献。
-- `doc/` —— 协议逆向工程笔记（`doc/nikon-z-gps.md`）、Android PoC 设计文档（`doc/android-poc.md`）以及 Android 调研笔记（`doc/android17-pairing-notes.md`、`doc/android-standby-wake.md`）。
+- `doc/` —— 协议逆向工程笔记（`doc/nikon-z-gps.md`）、Android PoC 设计文档（`doc/android-poc.md`）、Android 调研笔记（`doc/android17-pairing-notes.md`、`doc/android-standby-wake.md`）、界面设计规范（`doc/ui-design/README.md`）以及发布流程（`doc/release.md`）。
 
 开发重点在 `android/` 和 `esp32/`。
 
