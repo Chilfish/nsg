@@ -32,6 +32,33 @@ enum class LocationPermission {
     }
 }
 
+/** Location providers to register for the current permission precision and available providers. */
+data class LocationProviderSelection(
+    val requestGps: Boolean,
+    val requestNetwork: Boolean
+) {
+    val isEmpty: Boolean
+        get() = !requestGps && !requestNetwork
+}
+
+fun selectLocationProviders(
+    permission: LocationPermission,
+    hasGpsProvider: Boolean,
+    hasNetworkProvider: Boolean
+): LocationProviderSelection = when (permission) {
+    LocationPermission.Denied -> LocationProviderSelection(requestGps = false, requestNetwork = false)
+    // Android 12+ throws SecurityException when requesting GPS with coarse-only permission,
+    // so approximate mode relies on the network provider.
+    LocationPermission.CoarseOnly -> LocationProviderSelection(
+        requestGps = false,
+        requestNetwork = hasNetworkProvider
+    )
+    LocationPermission.Precise -> LocationProviderSelection(
+        requestGps = hasGpsProvider,
+        requestNetwork = hasNetworkProvider
+    )
+}
+
 /**
  * Derives [LocationStatus] from tracking, permission precision, system location services and
  * fix quality. Kept free of Android dependencies so the transitions are unit-testable.

@@ -1,6 +1,8 @@
 package info.skyblond.nsp.service
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocationStatusTest {
@@ -159,5 +161,65 @@ class LocationStatusTest {
             LocationPermission.Denied,
             LocationPermission.fromGrants(fineGranted = false, coarseGranted = false)
         )
+    }
+
+    @Test
+    fun coarseOnlyPermissionSkipsGpsProviderAndRequestsNetwork() {
+        val both = selectLocationProviders(
+            permission = LocationPermission.CoarseOnly,
+            hasGpsProvider = true,
+            hasNetworkProvider = true
+        )
+        assertFalse(both.requestGps)
+        assertTrue(both.requestNetwork)
+        assertFalse(both.isEmpty)
+
+        val networkOnly = selectLocationProviders(
+            permission = LocationPermission.CoarseOnly,
+            hasGpsProvider = false,
+            hasNetworkProvider = true
+        )
+        assertFalse(networkOnly.requestGps)
+        assertTrue(networkOnly.requestNetwork)
+    }
+
+    @Test
+    fun coarseOnlyPermissionWithoutNetworkHasNoRequestableProvider() {
+        val gpsOnly = selectLocationProviders(
+            permission = LocationPermission.CoarseOnly,
+            hasGpsProvider = true,
+            hasNetworkProvider = false
+        )
+        assertFalse(gpsOnly.requestGps)
+        assertFalse(gpsOnly.requestNetwork)
+        assertTrue(gpsOnly.isEmpty)
+    }
+
+    @Test
+    fun providerSelectionFollowsPermissionPrecision() {
+        val precise = selectLocationProviders(
+            permission = LocationPermission.Precise,
+            hasGpsProvider = true,
+            hasNetworkProvider = true
+        )
+        assertTrue(precise.requestGps)
+        assertTrue(precise.requestNetwork)
+
+        val preciseGpsOnly = selectLocationProviders(
+            permission = LocationPermission.Precise,
+            hasGpsProvider = true,
+            hasNetworkProvider = false
+        )
+        assertTrue(preciseGpsOnly.requestGps)
+        assertFalse(preciseGpsOnly.requestNetwork)
+
+        val denied = selectLocationProviders(
+            permission = LocationPermission.Denied,
+            hasGpsProvider = true,
+            hasNetworkProvider = true
+        )
+        assertFalse(denied.requestGps)
+        assertFalse(denied.requestNetwork)
+        assertTrue(denied.isEmpty)
     }
 }

@@ -895,9 +895,12 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
             logEvent(getString(R.string.log_location_services_disabled))
             return
         }
-        val hasGps = lm.getProvider(LocationManager.GPS_PROVIDER) != null
-        val hasNetwork = lm.getProvider(LocationManager.NETWORK_PROVIDER) != null
-        if (!hasGps && !hasNetwork) {
+        val providers = selectLocationProviders(
+            permission = permission,
+            hasGpsProvider = lm.getProvider(LocationManager.GPS_PROVIDER) != null,
+            hasNetworkProvider = lm.getProvider(LocationManager.NETWORK_PROVIDER) != null
+        )
+        if (providers.isEmpty) {
             locationStatusMachine.fail(getString(R.string.log_no_location_source))
             publishGpsState()
             logEvent(getString(R.string.log_no_location_source))
@@ -911,8 +914,12 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         try {
             lastLocation = listOf(
                 lastLocation,
-                if (hasNetwork) lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) else null,
-                if (hasGps) lm.getLastKnownLocation(LocationManager.GPS_PROVIDER) else null
+                if (providers.requestNetwork) {
+                    lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+                } else null,
+                if (providers.requestGps) {
+                    lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+                } else null
             )
                 .filterNotNull()
                 .filter { System.currentTimeMillis() - it.time < CACHED_LOCATION_TTL_MS }
@@ -930,30 +937,27 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
             val legacyRequest: (String, Long, Float, LocationListener) -> Unit = { provider, interval, dist, listener ->
                 lm.requestLocationUpdates(provider, interval, dist, listener, Looper.getMainLooper())
             }
-            if (hasGps) {
+            val requestProvider: (String, Long, Float) -> Unit = { provider, interval, dist ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    lm.requestLocationUpdates(
-                        LocationManager.GPS_PROVIDER,
-                        gpsInterval,
-                        mode.gpsMinDistanceM,
-                        executor,
-                        locationListener
-                    )
+                    lm.requestLocationUpdates(provider, interval, dist, executor, locationListener)
                 } else {
-                    legacyRequest(LocationManager.GPS_PROVIDER, gpsInterval, mode.gpsMinDistanceM, locationListener)
+                    legacyRequest(provider, interval, dist, locationListener)
                 }
             }
-            if (hasNetwork) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    lm.requestLocationUpdates(
-                        LocationManager.NETWORK_PROVIDER,
-                        networkInterval,
-                        mode.gpsMinDistanceM,
-                        executor,
-                        locationListener
-                    )
-                } else {
-                    legacyRequest(LocationManager.NETWORK_PROVIDER, networkInterval, mode.gpsMinDistanceM, locationListener)
+            if (providers.requestGps) {
+                try {
+                    requestProvider(LocationManager.GPS_PROVIDER, gpsInterval, mode.gpsMinDistanceM)
+                } catch (e: SecurityException) {
+                    logEvent(getString(R.string.log_missing_location_permission))
+                }
+            }
+            if (providers.requestNetwork) {
+                try {
+                    requestProvider(LocationManager.NETWORK_PROVIDER, networkInterval, mode.gpsMinDistanceM)
+                } catch (e: SecurityException) {
+                    locationStatusMachine.updateEnvironment(currentLocationPermission(), servicesEnabled)
+                    publishGpsState()
+                    logEvent(getString(R.string.log_missing_location_permission))
                 }
             }
             logEvent(getString(R.string.log_location_tracking_enabled))
