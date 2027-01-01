@@ -809,18 +809,29 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         val now = System.currentTimeMillis()
         val rejection = evaluateLocationQuality(location, now)
         locationStatusMachine.onFixEvaluated(rejection)
+        recordFix(location, now, rejection)
+        if (rejection == null) maybeSendGeo(location)
+    }
+
+    /** Publish a fix's displayable fields; only an existing manual refusal is refreshed. */
+    private fun recordFix(location: Location, now: Long, rejection: LocationQuality.Rejection?) {
         _gpsState.update {
             it.copy(
                 latitude = location.latitude,
                 longitude = location.longitude,
                 accuracyMeters = location.accuracy,
+                altitudeMeters = LocationFix.altitudeMeters(
+                    hasAltitude = location.hasAltitude(),
+                    altitude = location.altitude,
+                    hasVerticalAccuracy = location.hasVerticalAccuracy(),
+                    verticalAccuracyMeters = location.verticalAccuracyMeters
+                ),
                 lastFixTime = now,
                 status = locationStatusMachine.status,
                 // Only refresh an existing refusal; automatic fixes do not show errors on their own.
                 manualSendRejection = if (it.manualSendRejection == null) null else rejection
             )
         }
-        if (rejection == null) maybeSendGeo(location)
     }
 
     private fun maybeSendGeo(location: Location) {
@@ -1053,6 +1064,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
             val selected = lastLocation
             if (selected != null) {
                 locationStatusMachine.onFixEvaluated(null)
+                recordFix(selected, now, rejection = null)
             } else if (cachedCandidates.isNotEmpty()) {
                 val best = cachedCandidates.minByOrNull { it.accuracy } ?: cachedCandidates.first()
                 locationStatusMachine.onFixEvaluated(
