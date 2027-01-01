@@ -142,7 +142,7 @@ cd android
 ./gradlew assembleRelease
 ```
 
-产物是 `app/build/outputs/apk/release/app-release-unsigned.apk`。
+产物是 `app/build/outputs/apk/release/app-release-unsigned.apk`。release 构建启用 R8 压缩，使用 MapLibre 的 OpenGL ES 后端，只包含 `arm64-v8a` 和 `armeabi-v7a`；debug 构建保留全部 ABI，方便模拟器调试。
 
 运行单元测试、lint 和 debug 构建：
 

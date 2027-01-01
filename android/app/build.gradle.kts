@@ -76,8 +76,13 @@ android {
             } else {
                 null
             }
+            ndk {
+                // Release APKs ship on phones, not emulators: keep both ARM ABIs and drop
+                // x86/x86_64 so the MapLibre native library is not duplicated twice more.
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
             optimization {
-                enable = false
+                enable = true
             }
         }
     }
