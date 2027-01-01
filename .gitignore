@@ -6,3 +6,8 @@
 # macOS
 .DS_Store
 /temp/
+
+# Signing material
+*.jks
+*.keystore
+keystore.properties
