@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Exposes only the downloaded update APK to the system installer. -->
+<paths>
+    <external-files-path name="updates" path="Download/updates/" />
+    <files-path name="updates_internal" path="updates/" />
+</paths>

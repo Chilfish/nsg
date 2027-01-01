@@ -178,6 +178,17 @@ class SettingsRepository(context: Context) {
         prefs.edit().putString(KEY_LOCATION_REFRESH, mode.storageValue).apply()
     }
 
+    /** Last manual update check result, stored opaquely by UpdateCenter. */
+    fun lastUpdateCheck(): String? = prefs.getString(KEY_UPDATE_LAST_CHECK, null)
+
+    fun setLastUpdateCheck(value: String?) {
+        prefs.edit()
+            .apply {
+                if (value == null) remove(KEY_UPDATE_LAST_CHECK) else putString(KEY_UPDATE_LAST_CHECK, value)
+            }
+            .apply()
+    }
+
     private fun store(cameras: List<PairedCamera>) {
         prefs.edit()
             .putStringSet(KEY_CAMERAS, cameras.map { it.toJson() }.toSet())
@@ -196,6 +207,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_FIXED_DEVICE_ID = "fixed_device_id"
         private const val KEY_SPOOF_ADAPTER = "spoof_controller_adapter"
         private const val KEY_AUTO_RECOVERY_BLOCKED = "auto_recovery_blocked"
+        private const val KEY_UPDATE_LAST_CHECK = "update_last_check"
     }
 }
 
