@@ -38,9 +38,9 @@ androidx-compose-material3 = { group = "androidx.compose.material3", name = "mat
 androidx-compose-material-icons-core = { group = "androidx.compose.material", name = "material-icons-core", version.ref = "materialIcons" }
 desugar-jdk-libs = { group = "com.android.tools", name = "desugar_jdk_libs", version.ref = "desugarJdkLibs" }
 json = { group = "org.json", name = "json", version.ref = "json" }
-# Multi-backend artifact: falls back to OpenGL ES on devices without Vulkan. The default
-# `android-sdk` coordinate is Vulkan-only and hard-requires Vulkan 1.0 in its manifest.
-maplibre-android-sdk = { group = "org.maplibre.gl", name = "android-sdk-vulkan-opengl", version.ref = "maplibre" }
+# OpenGL ES backend only: every Android 13+ device supports it, while the multi-backend
+# `android-sdk-vulkan-opengl` artifact doubles the native library size.
+maplibre-android-sdk = { group = "org.maplibre.gl", name = "android-sdk-opengl", version.ref = "maplibre" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

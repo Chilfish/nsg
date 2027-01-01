@@ -6,6 +6,10 @@ in Chinese and English. Format follows [Keep a Changelog](https://keepachangelog
 
 ## Unreleased
 
+### Changed
+
+- Release builds enable R8 optimization, use MapLibre's OpenGL ES backend and include only `arm64-v8a` and `armeabi-v7a`, reducing the APK from 122 MB to 23 MB. Debug builds keep all ABIs for emulators.
+
 ## 1.2.0 - 2027-01-02
 
 ### Added

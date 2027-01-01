@@ -142,7 +142,7 @@ cd android
 ./gradlew assembleRelease
 ```
 
-The output is `app/build/outputs/apk/release/app-release-unsigned.apk`.
+The output is `app/build/outputs/apk/release/app-release-unsigned.apk`. Release builds are minified with R8, use MapLibre's OpenGL ES backend, and include `arm64-v8a` and `armeabi-v7a` only; debug builds keep all ABIs for emulators.
 
 Run the unit tests, lint and debug build with:
 
