@@ -50,6 +50,14 @@ class BleHelpersTest {
     }
 
     @Test
+    fun controllerNameIsSanitizedAndFitsTheIdCharacteristic() {
+        val name = BleHelpers.snapBridgeControllerName("Model\u0001 Name", "_0042")
+        assertEquals("Android_Model__Name_0042", name)
+        assertTrue(name.length <= 32)
+        assertEquals(32, BleHelpers.snapBridgeControllerName("A".repeat(100), "_0000").length)
+    }
+
+    @Test
     fun parsesAwakeAndStandbyAdvertisementStates() {
         val awake = byteArrayOf(0x99.toByte(), 0x03, 0x01, 0x7A, 0x82.toByte(), 0x25, 0x1E)
         val standby = byteArrayOf(0x99.toByte(), 0x03, 0x01, 0x7A, 0x82.toByte(), 0x25, 0x1F)

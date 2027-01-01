@@ -14,10 +14,12 @@ camera.
 
 The app uses this in two ways:
 
-- It notices a half-press (the camera advertises as awake) and reconnects immediately.
-- It proactively wakes a sleeping camera only for a short window after real user activity,
-  with a small retry budget. After that it shows **Camera asleep** and waits for the user
-  instead of waking the camera forever.
+- It watches the camera's standardised BLE advertisement state byte passively. An awake
+  advertisement (half-press / power on, `state=0x1E`) reconnects immediately.
+- A sleeping advertisement (`state=0x1F`) is only shown as **Camera asleep** and kept in a
+  low-power watcher. The app does **not** start a wake on its own. The user can still tap
+  **Wake camera**; that explicit action performs the wake-probe retry chain and then
+  connects. A camera that keeps falling asleep is never woken repeatedly by background logic.
 
 ## 2. Observed Camera Behavior
 
@@ -87,21 +89,15 @@ auto-wake" using the same mechanism.
 - The Home screen and notification show **Camera asleep**, and the primary button becomes
   **Wake camera**.
 
-### 3.2 Bounded auto-wake policy
+### 3.2 Passive standby (no automatic wake)
 
-`CameraConnectionService` records genuine user/camera activity with `markUserActivity()`
-(app foreground, manual connect, pairing, or a connection where the camera was already
-awake). A standby advertisement is only allowed to trigger a wake when all of these hold:
-
-- `autoConnectEnabled()` is on;
-- the user has not explicitly disconnected;
-- the last genuine activity was within `WAKE_ACTIVE_WINDOW_MS` (5 minutes);
-- fewer than `MAX_AUTO_WAKES` (2) automatic wakes have been used in this activity window.
-
-Opening the app resets the window and starts a hot scan, so returning to the app wakes a
-sleeping camera right away. Once the budget is used, the app stays in `Standby` and keeps
-only the low-power availability scan running; a half-press (awake advertisement), the
-**Wake camera** button, or reopening the app starts a fresh attempt.
+`CameraConnectionService` never starts a wake when it sees a standby advertisement
+(`state=0x1F`): the camera is shown in `Standby`, the watcher stays in low-power scan mode,
+and no connection attempt is made. A half-press (`state=0x1E`) or an explicit **Wake camera**
+action is required. Opening the app or changing auto-connect settings only refreshes the
+passive watcher; it no longer resets a wake window or starts an auto wake. `markUserActivity()`
+is kept only to mark a manual connect so the one-off wake-probe retry chain is allowed to
+finish.
 
 ### 3.3 Wake-probe retry
 
@@ -112,12 +108,13 @@ calls `Host.onStandbyWakeProbe()`. The service:
 - marks `pendingWake = true`;
 - retries the watcher after `STANDBY_WAKE_RETRY_MS` (1 second) instead of the normal 2 second
   handshake retry;
-- allows at most `MAX_WAKE_PROBE_RETRIES` (2) probe retries before stopping and waiting for
-  a real wake.
+- allows at most `MAX_WAKE_PROBE_RETRIES` (2) probe retries for a passive attempt, and
+  permits the short retry chain after a manual **Wake camera** action before stopping and
+  waiting for a real wake.
 
 When the retry reaches `Ready`, the app shows "Camera woken over Bluetooth (screen stays
-off)" and does **not** reset the auto-wake budget, so a camera that keeps falling asleep
-cannot loop forever.
+off)" and clears the probe budget only for a manual wake, so a camera that keeps falling
+asleep cannot loop forever.
 
 ### 3.4 Power-aware watcher
 
@@ -131,22 +128,22 @@ notice every 10 seconds to keep logs and UI updates quiet.
 | Situation | Behavior |
 |---|---|
 | Camera switched on / half-press (awake advertisement) | Connect immediately; no wake budget involved |
-| Camera asleep shortly after real activity | Wake over Bluetooth, up to 2 times in 5 minutes |
-| Camera still asleep after budget is used | Show **Camera asleep**; keep low-power scan; do not wake |
-| User opens the app | Reset activity window, hot scan, wake sleeping camera |
-| User taps **Wake camera** | Manual connect flow; wakes the camera regardless of the auto-wake budget |
+| Camera asleep (standby advertisement) | Show **Camera asleep**; keep low-power scan; do not wake |
+| Camera still asleep | Stay in **Standby**; no background wake loop |
+| User opens the app | Keep passive watcher; do not wake a sleeping camera |
+| User taps **Wake camera** | Explicit manual connect flow; wakes the camera and retries the probe chain |
 | Camera powered off | No advertisement; stay in **Waiting for camera** |
 
 ## 5. Verification
 
 - Unit tests cover the advertisement state parser (`BleHelpersTest.parsesAwakeAndStandbyAdvertisementStates`)
   and the UTC timestamp encoding used by the GPS payload (`GeoPayloadGeneratorTest`).
-- On-device logs show the expected sequence: standby advertisement -> slow wake probe ->
-  `status=19` before GATT -> 1 second retry -> awake advertisement -> fast connection ->
-  Ready.
-- The bounded policy was verified by watching the sleep/wake timestamps: after the second
-  automatic wake and the 5-minute window, the app settles into `Standby` instead of
-  reconnecting.
+- On-device logs show the expected sequence for a manual wake: standby advertisement ->
+  explicit **Wake camera** -> wake probe -> `status=19` before GATT -> 1 second retry ->
+  awake advertisement -> fast connection -> Ready.
+- Passive standby was verified by watching the sleep timestamps: while the camera keeps
+  advertising `state=0x1F`, the app stays in `Standby` and makes no connection attempt until
+  a half-press or the user taps **Wake camera**.
 
 ## 6. Caveats
 

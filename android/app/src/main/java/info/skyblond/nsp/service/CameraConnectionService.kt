@@ -22,6 +22,7 @@ import info.skyblond.nsp.ble.CameraInfo
 import info.skyblond.nsp.ble.GeoPayloadGenerator
 import info.skyblond.nsp.data.DiscoveredCamera
 import info.skyblond.nsp.data.PairedCamera
+import info.skyblond.nsp.data.PairingDataSelection
 import info.skyblond.nsp.data.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -75,7 +76,6 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
     private var failureCount = 0
     private var lastLostAt = 0L
     private var lastActivityAt = 0L
-    private var autoWakeCount = 0
     private var wakeProbeRetries = 0
     private var pendingWake = false
     private var locationMilestoneSentForConnection = false
@@ -203,6 +203,8 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
     override fun onSessionReady() {
         val wasPairing = pairingInProgress
         val wokeFromStandby = pendingWake
+        val wasManualWake = pendingWake && lastActivityAt != 0L &&
+            SystemClock.elapsedRealtime() - lastActivityAt <= WAKE_ACTIVE_WINDOW_MS
         pendingWake = false
         wakeProbeRetries = 0
         pairingInProgress = false
@@ -215,8 +217,9 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         startLocationUpdates(sendCached = false)
         val name = _activeCameraName.value ?: savedCameras.value.firstOrNull()?.name.orEmpty()
         if (wokeFromStandby) {
-            // An automatic wake is not "real" camera activity: keep the wake budget intact
-            // so the app stops waking a camera that keeps going back to sleep.
+            // A manual Wake camera retry also clears the probe budget on success so the
+            // camera can finish coming out of standby without getting stuck in Standby.
+            if (wasManualWake) markUserActivity()
             milestone(ActivityKind.Info, getString(R.string.milestone_camera_woken))
         } else {
             markUserActivity()
@@ -256,6 +259,9 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
             updateServiceState(ConnectionState.Waiting)
             return
         }
+        // The camera went to sleep or was switched off. Do not wake it again by ourselves:
+        // go straight back to a passive low-power watcher and wait for a real camera wake
+        // (half-press / power on) or an explicit "Wake camera" from the user.
         val now = SystemClock.elapsedRealtime()
         if (lastLostAt != 0L && now - lastLostAt < REPEAT_LOSS_WINDOW_MS) {
             // The link keeps dropping right after connecting: back off instead of flapping.
@@ -265,16 +271,12 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
             lastLostAt = now
             _activeCameraName.value = camera.name
             updateServiceState(ConnectionState.Waiting)
-            // Give the camera a moment to finish going to sleep before watching again; its
-            // last advertisement during the sleep transition would otherwise trigger a
-            // pointless connection attempt that immediately gets dropped.
-            val allowWake = canAutoWake()
             retryJob?.cancel()
             retryJob = serviceScope.launch {
                 delay(SLEEP_GRACE_MS)
                 retryJob = null
                 if (!userStopped && _state.value == ConnectionState.Waiting) {
-                    startWatchingForCamera(camera, hot = allowWake)
+                    startWatchingForCamera(camera, hot = false)
                 }
             }
         }
@@ -285,12 +287,17 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         stopLocationUpdates()
         pendingWake = true
         wakeProbeRetries++
-        if (wakeProbeRetries > MAX_WAKE_PROBE_RETRIES) {
-            // The camera keeps dropping links before GATT is usable. Stop poking it and let
-            // the watcher wait for a real wake (half-press) or an explicit connect.
+        // A standby connection is a deliberate wake (manual "Wake camera", or a half-press
+        // that woke the camera just as the link was attempted). Retry against the now-awake
+        // camera, but bound probe chains so a camera that keeps dozing off cannot be held
+        // awake by repeated automatic attempts.
+        val manualWakeInProgress = !userStopped &&
+            lastActivityAt != 0L &&
+            SystemClock.elapsedRealtime() - lastActivityAt <= WAKE_ACTIVE_WINDOW_MS
+        val canRetry = manualWakeInProgress || wakeProbeRetries <= MAX_WAKE_PROBE_RETRIES
+        if (!canRetry) {
             wakeProbeRetries = 0
             pendingWake = false
-            autoWakeCount = MAX_AUTO_WAKES
             logEvent(getString(R.string.log_camera_wake_failed))
             updateServiceState(ConnectionState.Waiting)
             currentPreferredCamera()?.let { startWatchingForCamera(it, hot = false) }
@@ -302,7 +309,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         retryJob = serviceScope.launch {
             delay(delayMs)
             retryJob = null
-            if (!userStopped && _state.value == ConnectionState.Waiting) maybeStartWatching(hot = true)
+            if (!userStopped && _state.value == ConnectionState.Waiting) maybeStartWatching(hot = false)
         }
     }
 
@@ -314,7 +321,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         retryJob = serviceScope.launch {
             delay(delayMs)
             retryJob = null
-            if (!userStopped && _state.value == ConnectionState.Waiting) maybeStartWatching(hot = true)
+            if (!userStopped && _state.value == ConnectionState.Waiting) maybeStartWatching(hot = false)
         }
     }
 
@@ -350,6 +357,9 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         markUserActivity()
         retryJob?.cancel()
         availabilityScanner?.stop()
+        // An explicit connect is the user's "Wake camera" action: allow the standby wake
+        // probe retries to run even though the automatic watcher never starts a wake itself.
+        pendingWake = true
         _activeCameraName.value = camera.name
         pairingSession.connectToSavedCamera(camera)
     }
@@ -361,16 +371,23 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         pairingSession.startAutoExtract(camera)
     }
 
-    /** Called when the app comes to the foreground: wake a sleeping camera right away. */
+    /**
+     * Called when the app comes to the foreground. Refresh the silent availability watcher
+     * (hot=true / low-power downgrade) but do not wake a sleeping camera just because the app
+     * was opened; the user can tap "Wake camera" explicitly.
+     */
     fun onAppForeground() {
         if (userStopped || pairingInProgress || !settingsRepository.autoConnectEnabled()) return
-        markUserActivity()
+        if (settingsRepository.loadSavedCameras().isEmpty()) {
+            startRecoveryIfNeeded()
+            return
+        }
         if (state.value == ConnectionState.Idle || state.value == ConnectionState.Waiting ||
             state.value == ConnectionState.Standby
         ) {
             retryJob?.cancel()
             retryJob = null
-            maybeStartWatching(hot = true)
+            maybeStartWatching(hot = false)
         }
     }
 
@@ -381,12 +398,40 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         failureCount = 0
         pendingWake = false
         wakeProbeRetries = 0
-        autoWakeCount = 0
         retryJob?.cancel()
         serviceScope.launch {
             keepAliveJob?.cancel()
             stopLocationUpdates()
             pairingSession.resetPairing()
+            _activeCameraName.value = null
+            updateServiceState(ConnectionState.Idle)
+            maybeStartWatching()
+        }
+    }
+
+    /**
+     * Remove only the app-saved pairing records the user selected. Selected cameras also lose
+     * their matching system Bluetooth bond; records on the camera itself are untouched.
+     */
+    fun removePairingData(selection: PairingDataSelection) {
+        if (selection.isEmpty) return
+        val activeName = _activeCameraName.value
+        val activeSelected = activeName != null && activeName in selection.cameraNames
+        if (activeSelected) {
+            pairingInProgress = false
+            userStopped = false
+            failureCount = 0
+            pendingWake = false
+            wakeProbeRetries = 0
+            retryJob?.cancel()
+            availabilityScanner?.stop()
+            keepAliveJob?.cancel()
+            stopLocationUpdates()
+        }
+        pairingSession.removePairings(selection, activeName)
+        _defaultCameraName.value = settingsRepository.defaultConnectCameraName()
+        refreshSavedCameras()
+        if (activeSelected) {
             _activeCameraName.value = null
             updateServiceState(ConnectionState.Idle)
             maybeStartWatching()
@@ -423,7 +468,6 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         failureCount = 0
         pendingWake = false
         wakeProbeRetries = 0
-        autoWakeCount = 0
         lastActivityAt = 0L
         retryJob?.cancel()
         serviceScope.launch {
@@ -488,6 +532,15 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
             _defaultCameraName.value = settingsRepository.defaultConnectCameraName()
             refreshSavedCameras()
             logEvent(getString(R.string.log_deleted_camera, camera.name))
+            if (settingsRepository.loadSavedCameras().isEmpty()) {
+                availabilityScanner?.stop()
+                if (state.value == ConnectionState.Waiting || state.value == ConnectionState.Standby) {
+                    _activeCameraName.value = null
+                    updateServiceState(ConnectionState.Idle)
+                }
+            } else {
+                maybeStartWatching()
+            }
         }
     }
 
@@ -496,7 +549,11 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         if (settingsRepository.autoConnectEnabled()) {
             userStopped = false
             markUserActivity()
-            maybeStartWatching(hot = true)
+            if (settingsRepository.loadSavedCameras().isEmpty()) {
+                startRecoveryIfNeeded()
+            } else {
+                maybeStartWatching(hot = false)
+            }
         } else {
             retryJob?.cancel()
             availabilityScanner?.stop()
@@ -546,18 +603,16 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         if (userStopped || !settingsRepository.autoConnectEnabled()) return false
         if (standby == true) {
             if (!pendingWake) {
-                if (!canAutoWake()) {
-                    // Camera is asleep (screen off, Bluetooth still listening). Don't wake it
-                    // just to drain its battery; a half-press flips the advertisement to awake.
-                    if (state.value != ConnectionState.Standby) {
-                        _activeCameraName.value = camera.name
-                        updateServiceState(ConnectionState.Standby)
-                        logEvent(getString(R.string.log_camera_in_standby, camera.name))
-                        milestone(ActivityKind.Info, getString(R.string.milestone_camera_standby, camera.name))
-                    }
-                    return false
+                // Camera is asleep (screen off, Bluetooth still listening). Do not wake it
+                // automatically just because it advertises; a half-press flips the advertisement
+                // to awake, and the explicit "Wake camera" action starts a manual attempt.
+                if (state.value != ConnectionState.Standby) {
+                    _activeCameraName.value = camera.name
+                    updateServiceState(ConnectionState.Standby)
+                    logEvent(getString(R.string.log_camera_in_standby, camera.name))
+                    milestone(ActivityKind.Info, getString(R.string.milestone_camera_standby, camera.name))
                 }
-                autoWakeCount++
+                return false
             }
             pendingWake = true
             _activeCameraName.value = camera.name
@@ -596,6 +651,20 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
             return
         }
         startWatchingForCamera(preferred, hot)
+    }
+
+    /**
+     * With no saved cameras (typically right after a reinstall), look for a camera still
+     * advertising this device's stable controller identity and recover the pairing.
+     */
+    private fun startRecoveryIfNeeded() {
+        if (userStopped || pairingInProgress) return
+        if (!settingsRepository.autoConnectEnabled()) return
+        if (settingsRepository.loadSavedCameras().isNotEmpty()) return
+        if (settingsRepository.isAutoRecoveryBlocked()) return
+        if (!hasBluetoothPermission()) return
+        if (state.value != ConnectionState.Idle) return
+        pairingSession.startRecoveryScan()
     }
 
     private fun startWatchingForCamera(camera: PairedCamera, hot: Boolean = false) {
@@ -772,7 +841,10 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         if (state.value != ConnectionState.Idle) return
         if (!hasBluetoothPermission()) return
         val cameras = settingsRepository.loadSavedCameras()
-        if (cameras.isEmpty()) return
+        if (cameras.isEmpty()) {
+            startRecoveryIfNeeded()
+            return
+        }
         userStopped = false
         if (!settingsRepository.autoConnectEnabled()) {
             _activeCameraName.value = settingsRepository.defaultConnectCameraName()
@@ -791,10 +863,9 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         markUserActivity()
         _activeCameraName.value = camera.name
         logEvent(getString(R.string.log_service_reconnect, camera.name))
-        // Low-power watcher only: if the camera is already on it advertises and we connect
-        // within seconds; if it is off we don't burn battery with an active scan loop. Start
-        // in the short "hot" window so the first connection is fast, then downgrade.
-        startWatchingForCamera(camera, hot = true)
+        // Low-power watcher only: if the camera is already awake it advertises and we connect
+        // within seconds; a sleeping camera stays asleep until the user wakes it.
+        startWatchingForCamera(camera, hot = false)
     }
 
     private fun hasBluetoothPermission(): Boolean {
@@ -874,7 +945,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
                     delay((backoff - ERROR_VISIBLE_MS).coerceAtLeast(0))
                     retryJob = null
                     if (_state.value == ConnectionState.Waiting && !userStopped) {
-                        maybeStartWatching(hot = true)
+                        maybeStartWatching(hot = false)
                     }
                 }
             }
@@ -891,7 +962,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
             delay(delayMs)
             retryJob = null
             if (_state.value == ConnectionState.Waiting && !userStopped) {
-                maybeStartWatching(hot = true)
+                maybeStartWatching(hot = false)
             }
         }
     }
@@ -901,23 +972,14 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         return (RETRY_BASE_MS shl shift).coerceAtMost(RETRY_MAX_MS)
     }
 
-    /** Remember real user/camera activity; this opens the bounded auto-wake window. */
+    /**
+     * Remember real user activity (manual connect / Wake camera / successful awake session).
+     * A short window after activity allows a manually initiated wake probe to keep retrying,
+     * while completely passive standby never starts a wake on its own.
+     */
     private fun markUserActivity() {
         lastActivityAt = SystemClock.elapsedRealtime()
-        autoWakeCount = 0
     }
-
-    /**
-     * Proactive wake is allowed only shortly after real activity (app opened, manual connect,
-     * camera genuinely awake) and only a couple of times. A camera that keeps going back to
-     * sleep is left alone until the user touches it or opens the app.
-     */
-    private fun canAutoWake(): Boolean =
-        !userStopped &&
-            settingsRepository.autoConnectEnabled() &&
-            lastActivityAt != 0L &&
-            SystemClock.elapsedRealtime() - lastActivityAt <= WAKE_ACTIVE_WINDOW_MS &&
-            autoWakeCount < MAX_AUTO_WAKES
 
     private fun milestone(kind: ActivityKind, text: String, minIntervalMs: Long = 0) {
         val now = System.currentTimeMillis()
@@ -941,7 +1003,6 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         private const val CACHED_LOCATION_TTL_MS = 2 * 60_000L
         private const val SLEEP_GRACE_MS = 2_000L
         private const val WAKE_ACTIVE_WINDOW_MS = 5 * 60_000L
-        private const val MAX_AUTO_WAKES = 2
         private const val MAX_WAKE_PROBE_RETRIES = 2
         private const val ERROR_VISIBLE_MS = 3_000L
         private const val RETRY_BASE_MS = 5_000L

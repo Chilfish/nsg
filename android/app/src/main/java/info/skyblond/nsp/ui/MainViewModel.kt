@@ -14,6 +14,7 @@ import info.skyblond.nsp.ble.CameraInfo
 import info.skyblond.nsp.data.DiscoveredCamera
 import info.skyblond.nsp.data.LocationRefreshMode
 import info.skyblond.nsp.data.PairedCamera
+import info.skyblond.nsp.data.PairingDataSelection
 import info.skyblond.nsp.data.SettingsRepository
 import info.skyblond.nsp.service.ActivityEvent
 import info.skyblond.nsp.service.CameraConnectionService
@@ -121,7 +122,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .also { serviceJobs.add(it) }
 
         svc.savedCameras
-            .onEach { list -> _uiState.update { it.copy(savedCameras = list) } }
+            .onEach { list ->
+                _uiState.update { it.copy(savedCameras = list) }
+                // Pairing/recovery may have generated the controller name or changed the fixed ID.
+                if (list.isNotEmpty()) loadSettings()
+            }
             .launchIn(viewModelScope)
             .also { serviceJobs.add(it) }
 
@@ -225,6 +230,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun onResetPairingClicked() {
         ensureServiceStarted()
         service?.resetPairing()
+    }
+
+    fun onRemovePairingData(selection: PairingDataSelection) {
+        if (selection.isEmpty) return
+        val svc = service
+        if (svc != null) {
+            svc.removePairingData(selection)
+        } else {
+            val cameras = settingsRepository.loadSavedCameras()
+            cameras.filter { it.name in selection.cameraNames }
+                .forEach { settingsRepository.removeCamera(it) }
+            if (selection.removeControllerName) settingsRepository.clearSpoofControllerName()
+            if (selection.removeFixedId) settingsRepository.setFixedDeviceId(null)
+            if (settingsRepository.loadSavedCameras().isEmpty()) {
+                settingsRepository.blockAutoRecovery()
+            }
+        }
+        loadSettings()
+        _uiState.update { state ->
+            val activeRemoved = state.activeCameraName?.let { it in selection.cameraNames } == true
+            state.copy(
+                savedCameras = state.savedCameras.filterNot { it.name in selection.cameraNames },
+                defaultCameraName = state.defaultCameraName?.takeIf { it !in selection.cameraNames },
+                activeCameraName = state.activeCameraName?.takeIf { it !in selection.cameraNames },
+                discoveredCameras = if (activeRemoved) emptyList() else state.discoveredCameras,
+                connectionState = if (activeRemoved) ConnectionState.Idle else state.connectionState
+            )
+        }
     }
 
     fun onConnectWithFixedIdClicked() {

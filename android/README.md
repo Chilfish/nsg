@@ -22,7 +22,7 @@ Phones tested so far: Huawei Mate 40 Pro, Huawei MatePad Pro 10.8, and an Androi
 - Injects real GPS and network location into the camera, with a user-selected update cadence (Power saver, Balanced, Realtime).
 - Syncs the phone clock to the camera's `TIME` characteristic on connect (UTC timestamp plus timezone offsets).
 - Keeps a foreground service alive in the background with an adaptive BLE watcher: a short fast scan window after activity, then a low-power scan for standby.
-- Detects a powered-on camera that has gone to sleep (screen off, Bluetooth still advertising) and wakes it over Bluetooth only for a short window after real user activity; half-pressing the shutter or opening the app resumes immediately.
+- Detects a powered-on camera that has gone to sleep (screen off, Bluetooth still advertising) and stays passive: it keeps a low-power watcher and connects only when the camera wakes (half-press) or the user taps **Wake camera**; opening the app does not wake the camera.
 - Uses a Material 3 Expressive Compose UI with a Home screen (status, location, recent activity, camera details), a Pair flow, Settings, a camera details sheet, light/dark/dynamic colour, and Chinese/English localization.
 - Shows camera model, battery level and serial number when the camera exposes them; tests and Compose previews use mock data.
 
@@ -31,6 +31,7 @@ Phones tested so far: Huawei Mate 40 Pro, Huawei MatePad Pro 10.8, and an Androi
 - [Android 17 pairing and BLE reliability notes](../doc/android17-pairing-notes.md)
 - [Camera standby wake and BLE availability notes](../doc/android-standby-wake.md)
 - [Nikon Z Bluetooth smart-mode protocol](../doc/nikon-z-gps.md)
+- [UI design guidelines](../doc/ui-design/README.md)
 
 ## Install
 
@@ -65,9 +66,9 @@ Tap **Pair a camera**, select the camera, and confirm the system Bluetooth pairi
 
 Once the status is **Connected**, the camera LCD shows the GPS indicator or coordinates. Photos taken at that point should contain location data in EXIF.
 
-The Home screen shows the connection state, the latest location status, recent activity milestones, and camera facts (model, battery, serial) when available. **Sync clock & location** pushes both immediately; **Camera details** opens the camera info sheet and pairing reset.
+The Home screen centres on a hero card with the connection state and, while connected, the live location status. Below it, tiles summarise the camera clock, battery and location-update cadence (or auto-connect, clock and last shared time while disconnected), followed by recent activity and the camera facts. Serial number and pairing details live in the **Camera details** sheet. **Sync clock & location** pushes both immediately; **Camera details** opens the camera info sheet and pairing reset.
 
-You can leave the app in the background. The foreground service keeps the connection alive and continues sending location updates at the cadence chosen in Settings. When the camera is powered on but asleep, Home shows **Camera asleep** and offers **Wake camera**; half-pressing the shutter also wakes it and reconnects automatically.
+You can leave the app in the background. The foreground service keeps the connection alive and continues sending location updates at the cadence chosen in Settings. When the camera is powered on but asleep, Home shows **Camera asleep** and offers **Wake camera**; the app does not wake a sleeping camera on its own, and half-pressing the shutter also wakes it and reconnects automatically.
 
 ## Settings
 

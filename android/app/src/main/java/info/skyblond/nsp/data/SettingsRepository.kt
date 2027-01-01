@@ -46,6 +46,8 @@ class SettingsRepository(context: Context) {
         current.removeAll { it.name == camera.name }
         current.add(camera)
         setLastUsedCamera(camera.name)
+        // A successful pairing ends the "start from scratch" state left by explicit removals.
+        prefs.edit().remove(KEY_AUTO_RECOVERY_BLOCKED).apply()
         store(current)
     }
 
@@ -129,6 +131,29 @@ class SettingsRepository(context: Context) {
             clearLastUsedCamera()
         }
         store(current)
+        // Forgetting the last camera is intentional: don't let the post-reinstall recovery scan
+        // silently bring it back until the user pairs something again.
+        if (current.isEmpty()) {
+            prefs.edit().putBoolean(KEY_AUTO_RECOVERY_BLOCKED, true).apply()
+        }
+    }
+
+    /**
+     * True after the user explicitly cleared/forgot all pairings. A reinstall wipes the
+     * preferences, which deliberately resets this flag and enables automatic recovery.
+     */
+    fun isAutoRecoveryBlocked(): Boolean = prefs.getBoolean(KEY_AUTO_RECOVERY_BLOCKED, false)
+
+    /** Prevent the post-reinstall recovery scan from resurrecting explicitly removed records. */
+    fun blockAutoRecovery() {
+        prefs.edit().putBoolean(KEY_AUTO_RECOVERY_BLOCKED, true).apply()
+    }
+
+    fun clearSpoofControllerName() {
+        prefs.edit()
+            .remove(KEY_SPOOF_NAME)
+            .remove(KEY_SPOOF_ADAPTER)
+            .apply()
     }
 
     /** Auto-connect to the saved camera as soon as it is switched on. */
@@ -170,6 +195,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_SPOOF_NAME = "spoof_controller_name"
         private const val KEY_FIXED_DEVICE_ID = "fixed_device_id"
         private const val KEY_SPOOF_ADAPTER = "spoof_controller_adapter"
+        private const val KEY_AUTO_RECOVERY_BLOCKED = "auto_recovery_blocked"
     }
 }
 

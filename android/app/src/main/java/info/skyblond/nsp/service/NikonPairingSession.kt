@@ -28,8 +28,10 @@ import info.skyblond.nsp.ble.CameraBleManager
 import info.skyblond.nsp.ble.protocol.NikonPairingEngine
 import info.skyblond.nsp.ble.protocol.PairingMessage
 import info.skyblond.nsp.ble.protocol.SnapBridgeIdSolver
+import info.skyblond.nsp.data.ControllerIdentity
 import info.skyblond.nsp.data.DiscoveredCamera
 import info.skyblond.nsp.data.PairedCamera
+import info.skyblond.nsp.data.PairingDataSelection
 import info.skyblond.nsp.data.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -77,6 +79,8 @@ class NikonPairingSession(
     }
 
     private val pairingEngine = NikonPairingEngine()
+    /** Stable across reinstall; used for new pairings and post-reinstall recovery. */
+    private val stableIdentity: ControllerIdentity by lazy { ControllerIdentity.fromContext(context) }
     private val bluetoothManager by lazy {
         context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
     }
@@ -106,6 +110,8 @@ class NikonPairingSession(
     private var reBondAfterRemoval: Boolean = false
     private var reconnectScanCallback: ScanCallback? = null
     private var reconnectScanCycleJob: kotlinx.coroutines.Job? = null
+    private var recoveryScanCallback: ScanCallback? = null
+    private var recoveryScanTimeoutJob: kotlinx.coroutines.Job? = null
     private var pairingScanTimeoutJob: kotlinx.coroutines.Job? = null
     private var pairingScanActive = false
     private var userDisconnected = false
@@ -308,7 +314,7 @@ class NikonPairingSession(
             }
             Log.d(TAG, "Bluetooth adapter identity changed ($storedAddress -> $adapterAddress); regenerating controller name")
         }
-        val name = BleHelpers.generateSnapBridgeControllerName()
+        val name = stableIdentity.controllerName
         // Remember which adapter identity the name belongs to: if the OS later regenerates its
         // Bluetooth address (factory reset / re-pairing cleared), a new name is generated and
         // the camera is not stuck with an orphaned bond.
@@ -322,6 +328,7 @@ class NikonPairingSession(
         idWriteTimeoutJob?.cancel()
         bondingTimeoutJob?.cancel()
         cancelBondPolling()
+        stopRecoveryScan()
         reconnectScanCycleJob?.cancel()
         reconnectScanCycleJob = null
         pairingScanTimeoutJob?.cancel()
@@ -358,6 +365,7 @@ class NikonPairingSession(
         scope.launch {
             userDisconnected = false
             geoRejectRetryCount = 0
+            stopRecoveryScan()
             pairingMode = PairingMode.NEW
             savedCamera = null
             adoptedDeviceId = null
@@ -533,6 +541,197 @@ class NikonPairingSession(
     }
 
     /**
+     * Removes only the app-saved pairing records the user selected (plus the matching system
+     * bonds for selected cameras), so it can also simulate a fresh pairing flow without
+     * touching records that belong to other cameras. Camera-side records are untouched.
+     */
+    fun removePairings(selection: PairingDataSelection, activeCameraName: String?) {
+        if (selection.isEmpty) return
+        val cameras = settings.loadSavedCameras()
+        val selectedCameras = cameras.filter { it.name in selection.cameraNames }
+        val controllerNames = buildSet {
+            selectedCameras.forEach { if (it.controllerName.isNotBlank()) add(it.controllerName) }
+            if (selection.removeControllerName) {
+                settings.spoofControllerName()?.let { add(it) }
+            }
+        }
+        val removesActive = activeCameraName?.let { it in selection.cameraNames } == true ||
+            savedCamera?.name?.let { it in selection.cameraNames } == true
+        if (removesActive) {
+            userDisconnected = true
+            stopRecoveryScan()
+            teardownActiveSession()
+            pairingScanTimeoutJob?.cancel()
+            pairingScanTimeoutJob = null
+            pairingScanActive = false
+            if (autoExtractActive) {
+                autoExtractActive = false
+                autoExtractQueue.clear()
+                autoExtractOriginalFixedId = null
+            }
+            savedCamera = null
+            currentDevice = null
+            adoptedDeviceId = null
+            lastAdvertisedDevice = null
+            pairingMode = PairingMode.NEW
+            controllerName = BleHelpers.DEFAULT_CONTROLLER_NAME
+            userDisconnected = false
+            _discoveredCameras.value = emptyList()
+        }
+        if (selectedCameras.isNotEmpty()) {
+            removeBondedDevicesForCameras(selectedCameras, controllerNames)
+        }
+        selectedCameras.forEach { settings.removeCamera(it) }
+        if (selection.removeControllerName) settings.clearSpoofControllerName()
+        if (selection.removeFixedId) settings.setFixedDeviceId(null)
+        if (settings.loadSavedCameras().isEmpty()) {
+            // Explicit removal must not be undone by the post-reinstall recovery scan.
+            settings.blockAutoRecovery()
+        }
+        host.refreshSavedCameras()
+        host.log(context.getString(R.string.log_pairing_data_removed))
+        if (removesActive) host.updateState(ConnectionState.Idle)
+    }
+
+    /**
+     * After a reinstall the saved-camera list is gone, but the camera still remembers our stable
+     * controller identity and the system still holds its classic bond. Scan for a camera that
+     * advertises our stable device ID and reconnect with that identity, so neither side needs
+     * its pairing record deleted.
+     */
+    fun startRecoveryScan() {
+        if (settings.isAutoRecoveryBlocked()) return
+        if (settings.loadSavedCameras().isNotEmpty()) return
+        if (host.currentState() != ConnectionState.Idle) return
+        if (recoveryScanCallback != null) return
+        val bleScanner = scanner ?: return
+        val adapter = bluetoothAdapter ?: return
+        if (!adapter.isEnabled) return
+        val stable = stableIdentity
+        val callback = object : ScanCallback() {
+            override fun onScanResult(callbackType: Int, result: ScanResult?) {
+                result ?: return
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !result.isConnectable) return
+                val advertised = BleHelpers.extractAdvertisedDeviceId(result.scanRecord) ?: return
+                if (advertised != stable.device) return
+                val name = result.device.name ?: result.scanRecord?.deviceName
+                if (name.isNullOrBlank()) return
+                val bond = try {
+                    adapter.bondedDevices?.firstOrNull { device ->
+                        BleHelpers.namesMatch(device.name, name) ||
+                            BleHelpers.namesMatch(device.name, stable.controllerName)
+                    }
+                } catch (e: SecurityException) {
+                    Log.w(TAG, "Recovery scan: cannot read bonded devices: ${e.message}")
+                    null
+                }
+                if (bond == null) {
+                    // Without the classic bond the camera still needs the system pairing step;
+                    // leave it to the explicit Pair flow instead of half-restoring it here.
+                    return
+                }
+                try { bleScanner.stopScan(this) } catch (_: Exception) {}
+                if (recoveryScanCallback === this) recoveryScanCallback = null
+                recoveryScanTimeoutJob?.cancel()
+                recoveryScanTimeoutJob = null
+                onRecoveredCameraFound(name, result.device, stable, bond)
+            }
+
+            override fun onScanFailed(errorCode: Int) {
+                Log.w(TAG, "Recovery scan failed: $errorCode")
+                if (recoveryScanCallback === this) recoveryScanCallback = null
+                recoveryScanTimeoutJob?.cancel()
+                recoveryScanTimeoutJob = null
+                if (host.currentState() == ConnectionState.Reconnecting) {
+                    host.updateState(ConnectionState.Idle)
+                }
+            }
+        }
+        recoveryScanCallback = callback
+        host.updateState(ConnectionState.Reconnecting)
+        host.log(context.getString(R.string.log_recovery_scanning))
+        try {
+            val filter = ScanFilter.Builder()
+                .setManufacturerData(0x0399, byteArrayOf(0), byteArrayOf(0))
+                .build()
+            val scanSettings = ScanSettings.Builder()
+                .setScanMode(ScanSettings.SCAN_MODE_BALANCED)
+                .build()
+            bleScanner.startScan(listOf(filter), scanSettings, callback)
+        } catch (e: SecurityException) {
+            recoveryScanCallback = null
+            host.updateState(ConnectionState.Idle)
+            return
+        } catch (e: Exception) {
+            Log.w(TAG, "Recovery scan start failed: ${e.message}")
+            recoveryScanCallback = null
+            host.updateState(ConnectionState.Idle)
+            return
+        }
+        recoveryScanTimeoutJob = scope.launch {
+            delay(RECOVERY_SCAN_TIMEOUT_MS)
+            if (recoveryScanCallback === callback) {
+                try { bleScanner.stopScan(callback) } catch (_: Exception) {}
+                recoveryScanCallback = null
+                if (host.currentState() == ConnectionState.Reconnecting) {
+                    host.updateState(ConnectionState.Idle)
+                    host.log(context.getString(R.string.log_recovery_not_found))
+                }
+            }
+        }
+    }
+
+    private fun stopRecoveryScan() {
+        recoveryScanTimeoutJob?.cancel()
+        recoveryScanTimeoutJob = null
+        val callback = recoveryScanCallback ?: return
+        recoveryScanCallback = null
+        try { scanner?.stopScan(callback) } catch (_: Exception) {}
+    }
+
+    private fun onRecoveredCameraFound(
+        name: String,
+        device: BluetoothDevice,
+        stable: ControllerIdentity,
+        bond: BluetoothDevice
+    ) {
+        scope.launch {
+            Log.d(TAG, "Recovered paired camera '$name' at ${device.address}, bond=${bond.address}")
+            userDisconnected = false
+            geoRejectRetryCount = 0
+            teardownActiveSession()
+            testFixedIdentity = false
+            pairingMode = PairingMode.RECONNECT
+            ensureSpoofName()
+            val recoveredControllerName = settings.spoofControllerName() ?: stable.controllerName
+            val camera = PairedCamera(
+                name = name,
+                address = device.address,
+                addressType = device.type,
+                device = stable.device,
+                nonce = stable.nonce,
+                controllerName = recoveredControllerName,
+                classicAddress = bond.address
+            )
+            savedCamera = camera
+            settings.saveCamera(camera)
+            host.refreshSavedCameras()
+            adoptedDeviceId = null
+            reconnectRetryCount = 0
+            discoverRetryCount = 0
+            stage1RetryCount = 0
+            classicDiscoveryRetryCount = 0
+            classicBondedAddress = bond.address
+            classicBondComplete = true
+            classicDevice = bond
+            controllerName = recoveredControllerName
+            currentDevice = device
+            host.log(context.getString(R.string.log_recovery_found, name))
+            connectCurrentDevice()
+        }
+    }
+
+    /**
      * Finds the classic Bluetooth bond of the camera's classic address (remembered in the
      * saved camera after a successful pairing). The camera keeps its own advertised name
      * (e.g. "Mock_Camera_0001") in the system's bond list - it does NOT rename itself to our
@@ -547,9 +746,31 @@ class NikonPairingSession(
     }
 
     private fun removeBondedDevicesForCamera(camera: PairedCamera, ownControllerName: String?) {
+        removeBondedDevicesForCameras(
+            listOf(camera),
+            buildSet { if (!ownControllerName.isNullOrBlank()) add(ownControllerName) }
+        )
+    }
+
+    private fun removeBondedDevicesForCameras(
+        cameras: List<PairedCamera>,
+        controllerNames: Set<String>
+    ) {
         val adapter = bluetoothAdapter ?: return
-        val stale = adapter.bondedDevices?.filter {
-            it.name == camera.name || (ownControllerName != null && it.name == ownControllerName)
+        val addresses = cameras.mapNotNull {
+            it.classicAddress?.takeIf { address -> address.isNotBlank() }
+        }.toSet()
+        val names = buildSet {
+            cameras.forEach { if (it.name.isNotBlank()) add(it.name) }
+            controllerNames.forEach { if (it.isNotBlank()) add(it) }
+        }
+        val stale = try {
+            adapter.bondedDevices?.filter { device ->
+                device.address in addresses || names.any { BleHelpers.namesMatch(device.name, it) }
+            }
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Cannot read bonded devices: ${e.message}")
+            null
         } ?: return
         for (d in stale) {
             val removed = removeBondCompat(d)
@@ -1044,6 +1265,7 @@ class NikonPairingSession(
     fun disconnect() {
         userDisconnected = true
         geoRejectRetryCount = 0
+        stopRecoveryScan()
         if (autoExtractActive) {
             autoExtractActive = false
             autoExtractQueue.clear()
@@ -1089,9 +1311,13 @@ class NikonPairingSession(
         idWriteTimeoutJob?.cancel()
         bondingTimeoutJob?.cancel()
         cancelBondPolling()
+        stopRecoveryScan()
         reconnectDelayJob?.cancel()
         reconnectScanCycleJob?.cancel()
         reconnectScanCycleJob = null
+        pairingScanTimeoutJob?.cancel()
+        pairingScanTimeoutJob = null
+        pairingScanActive = false
         discoveryRestartJob?.cancel()
         reconnectScanCallback?.let { try { scanner?.stopScan(it) } catch (_: Exception) {} }
         reconnectScanCallback = null
@@ -1398,24 +1624,33 @@ class NikonPairingSession(
 
     private fun sendStage1() {
         Log.d(TAG, "sendStage1: generating stage 1 (mode=$pairingMode)")
-        // Priority: manually fixed ID > camera-advertised ID > saved ID > fresh random.
+        // Priority: manually fixed ID > camera-advertised ID > saved ID > stable identity.
         // Pass the full identity (device + nonce) so a SnapBridge-compatible 16-hex-digit
         // fixed ID is honored end to end; the camera rejects writes otherwise.
         val fixedIdentity = settings.fixedIdentity()
-        val override = fixedIdentity?.device ?: adoptedDeviceId
+        val stable = stableIdentity
+        val saved = savedCamera
+        val deviceOverride = fixedIdentity?.device ?: adoptedDeviceId ?: saved?.device ?: stable.device
+        val nonceOverride = fixedIdentity?.nonce ?: when {
+            // A saved record carries its own device+nonce (including old random identities).
+            saved != null && deviceOverride == saved.device -> null
+            // Our stable identity is recoverable after a reinstall, so reuse its nonce too.
+            deviceOverride == stable.device -> stable.nonce
+            else -> null
+        }
         currentStage1 = pairingEngine.createStage1(
-            savedCamera,
-            deviceOverride = override,
-            nonceOverride = fixedIdentity?.nonce
+            saved,
+            deviceOverride = deviceOverride,
+            nonceOverride = nonceOverride
         )
         pairingStep = 1
         currentStage1?.let {
-            Log.d(TAG, "sendStage1: stage 1 timestamp=${it.timestamp.toHexString()} device=${it.device.toHexString()} nonce=${it.nonce.toHexString()} override=$override")
+            Log.d(TAG, "sendStage1: stage 1 timestamp=${it.timestamp.toHexString()} device=${it.device.toHexString()} nonce=${it.nonce.toHexString()} override=$deviceOverride")
             pendingStage1Write = ++writeToken
             bleManager?.writePairMessage(it.encode())
         }
-        if (override != null) {
-            host.log(context.getString(R.string.log_stage1_sent_fixed_id, override))
+        if (fixedIdentity != null || adoptedDeviceId != null) {
+            host.log(context.getString(R.string.log_stage1_sent_fixed_id, deviceOverride))
         } else {
             host.log(context.getString(R.string.log_stage1_sent))
         }
@@ -1824,7 +2059,11 @@ class NikonPairingSession(
                 classicBondedAddress = classic.address
             }
             val camera = PairedCamera(
-                name = currentDevice?.name ?: "Nikon",
+                // Preserve the name recovered from the advertisement when currentDevice.name
+                // is unavailable (e.g. the name came from the scan record after a reinstall).
+                name = savedCamera?.name?.takeIf { it.isNotBlank() }
+                    ?: currentDevice?.name
+                    ?: "Nikon",
                 address = currentDevice?.address ?: return,
                 addressType = currentDevice?.type ?: BluetoothDevice.DEVICE_TYPE_UNKNOWN,
                 device = currentStage1?.device ?: return,
@@ -2114,6 +2353,7 @@ class NikonPairingSession(
         const val MAX_GEO_REJECT_RETRIES = 2
         const val ATT_GEO_REJECTED = 0x80
         const val MANUAL_CONNECT_SCAN_TIMEOUT_MS = 20_000L
+        const val RECOVERY_SCAN_TIMEOUT_MS = 10_000L
         const val HANDSHAKE_RETRY_DELAY_MS = 2_000L
         const val STANDBY_WAKE_RETRY_MS = 1_000L
         const val GEO_REJECT_RETRY_DELAY_MS = 3_000L

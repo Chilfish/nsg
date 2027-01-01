@@ -96,6 +96,7 @@ private fun ConnectedApp(viewModel: MainViewModel) {
             onSetDefault = { viewModel.onSetDefaultCamera(it) },
             onDelete = { viewModel.onDeleteCamera(it) },
             onResetPairing = { viewModel.onResetPairingClicked() },
+            onRemovePairingData = { viewModel.onRemovePairingData(it) },
             onConnectWithFixedId = { viewModel.onConnectWithFixedIdClicked() },
             onAutoConnectChange = { viewModel.setAutoConnect(it) },
             onSyncClockChange = { viewModel.setSyncClock(it) },

@@ -204,3 +204,31 @@ Fix:
 | OEM re-pairing logs | OEM stacks can log their own "remote initiated bonding, skip removing the bond" messages; these do not affect the flow. |
 | `ACCESS_LOCAL_NETWORK` | Same `NEARBY_DEVICES` group; granted together with `BLUETOOTH_SCAN`/`CONNECT`, but requested explicitly so an upgrade prompt is handled. |
 | Location | The app sends the phone's real GPS/network location; a placeholder fix is only used when the user explicitly sends before a fix is available. The foreground service requests location updates and needs `ACCESS_FINE_LOCATION`, requested separately from Bluetooth. |
+
+---
+
+## 7. Reinstall recovery and selective pairing-data removal
+
+Uninstalling the app used to delete its `SharedPreferences` while the camera and the system
+kept their pairing records, so the next install had to delete both sides and pair again.
+
+- **Stable controller identity**: `ControllerIdentity` derives the 4-byte device ID (LSB
+  `0x01`), nonce and SnapBridge-style controller name from `Settings.Secure.ANDROID_ID` +
+  `Build.MODEL` (SHA-256). Android 8+ keeps `ANDROID_ID` stable across uninstall/reinstall
+  for the same signing key and user, so a fresh install recreates the same identity.
+- **Recovery scan**: when no cameras are saved and recovery was not explicitly blocked, the
+  service scans for Nikon manufacturer data whose advertised device ID matches the stable
+  identity, finds the matching classic Bluetooth bond, rebuilds the `PairedCamera` record and
+  reconnects without re-pairing. It requires the bond to still exist; otherwise the normal
+  pairing flow is used.
+- **Backup**: `hasFragileUserData="true"` and explicit `sharedpref` includes in
+  `backup_rules.xml` / `data_extraction_rules.xml` keep the prefs when the system offers to
+  restore them.
+- **Selective removal**: Settings lists the records this app actually saved (saved cameras,
+  the controller name and the fixed controller ID). The user picks which ones to remove;
+  selected cameras also lose their matching system Bluetooth bond. Removing the last camera
+  sets `auto_recovery_blocked` so the recovery scan does not bring it back until a new pairing
+  succeeds. Camera-side records are never modified.
+- **Caveat**: pairings created by older builds with a random controller identity cannot be
+  reconstructed after an uninstall; they need one fresh pairing (or a restored backup) before
+  the stable identity applies.

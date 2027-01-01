@@ -12,6 +12,7 @@ import java.util.Random
 /** Small, dependency-free helpers shared by the pairing session and the service. */
 object BleHelpers {
     const val DEFAULT_CONTROLLER_NAME = "nsg-poc"
+    private const val CONTROLLER_NAME_MAX_BYTES = 32
 
     /**
      * Case-insensitive exact match, or one name being a prefix of the other (some ROMs
@@ -47,17 +48,19 @@ object BleHelpers {
     }
 
     /**
-     * SnapBridge-style controller name: "Android_" + sanitized Build.MODEL + "_%04d".
+     * SnapBridge-style controller name: "Android_" + sanitized model + suffix, capped at the
+     * 32-byte ID characteristic. [suffix] is e.g. "_0001".
      */
+    fun snapBridgeControllerName(model: String, suffix: String): String {
+        val safeModel = model.replace(Regex("[^\\x21-\\x7e]"), "_")
+        val prefix = "Android_"
+        val maxModelLength = (CONTROLLER_NAME_MAX_BYTES - prefix.length - suffix.length).coerceAtLeast(0)
+        return (prefix + safeModel.take(maxModelLength) + suffix).take(CONTROLLER_NAME_MAX_BYTES)
+    }
+
     fun generateSnapBridgeControllerName(): String {
-        val model = Build.MODEL.replace(Regex("[^\\x21-\\x7e]"), "_")
         val suffix = String.format(Locale.US, "_%04d", Random().nextInt(10000))
-        val clientName = if (model.length > 31 - suffix.length) {
-            model.substring(0, 31 - suffix.length) + suffix
-        } else {
-            model + suffix
-        }
-        return "Android_" + clientName
+        return snapBridgeControllerName(Build.MODEL, suffix)
     }
 
     fun formatTimestamp(ms: Long): String {
