@@ -58,7 +58,7 @@ class SendLocationAvailabilityTest {
     }
 
     @Test
-    fun blockedWhenReadyStateLacksUsableCoordinatesOrAltitude() {
+    fun blockedWhenReadyStateLacksUsableCoordinates() {
         assertEquals(
             SendLocationBlockReason.LocationNotReady(null),
             sendLocationBlockReason(true, true, usableGps.copy(latitude = null))
@@ -67,10 +67,11 @@ class SendLocationAvailabilityTest {
             SendLocationBlockReason.LocationNotReady(null),
             sendLocationBlockReason(true, true, usableGps.copy(longitude = 181.0))
         )
-        assertEquals(
-            SendLocationBlockReason.LocationNotReady(null),
-            sendLocationBlockReason(true, true, usableGps.copy(altitudeMeters = null))
-        )
+    }
+
+    @Test
+    fun availableWhenReadyStateLacksAltitude() {
+        assertNull(sendLocationBlockReason(true, true, usableGps.copy(altitudeMeters = null)))
     }
 
     @Test

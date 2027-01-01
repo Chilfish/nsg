@@ -30,8 +30,7 @@ fun sendLocationBlockReason(
     if (!gpsEnabled) return SendLocationBlockReason.GpsOff
     val fixReady = gps.status == LocationStatus.Ready &&
         isValidLatitude(gps.latitude) &&
-        isValidLongitude(gps.longitude) &&
-        isValidAltitude(gps.altitudeMeters)
+        isValidLongitude(gps.longitude)
     if (!fixReady) {
         return SendLocationBlockReason.LocationNotReady(
             gps.status.takeIf { it != LocationStatus.Ready }

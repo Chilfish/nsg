@@ -38,6 +38,7 @@ import info.skyblond.nsp.ui.LocationMapTestTags
 import info.skyblond.nsp.ui.MainViewModel
 import info.skyblond.nsp.ui.MapRendering
 import info.skyblond.nsp.ui.NikonApp
+import info.skyblond.nsp.ui.formatTime
 import info.skyblond.nsp.ui.readDependencies
 import info.skyblond.nsp.ui.theme.NikonSmartGPSTheme
 import info.skyblond.nsp.update.DownloadState
@@ -378,9 +379,16 @@ class NikonAppFlowTest {
         rule.onNodeWithText(text(R.string.home_location_sending)).assertIsDisplayed()
 
         update {
-            it.copy(gpsState = it.gpsState.copy(transferState = LocationTransferState.Sent))
+            it.copy(
+                gpsState = it.gpsState.copy(
+                    transferState = LocationTransferState.Sent,
+                    lastSentTime = 1_767_000_000_000L
+                )
+            )
         }
-        rule.onNodeWithText(text(R.string.home_location_sent)).assertIsDisplayed()
+        rule.onNodeWithText(
+            text(R.string.home_location_last_sent, formatTime(1_767_000_000_000L))
+        ).assertIsDisplayed()
 
         update {
             it.copy(
