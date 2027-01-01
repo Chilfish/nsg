@@ -75,6 +75,7 @@
     <string name="home_location_when_connected">连接后自动共享位置</string>
     <string name="home_location_last_sent">上次发送 %1$s</string>
     <string name="home_location_never_sent">尚未发送</string>
+    <string name="home_location_sending">正在发送到相机…</string>
     <string name="home_clock_synced">相机时间与手机一致</string>
     <string name="home_clock_syncs_automatically">连接时会自动设置相机的时间。</string>
     <string name="home_battery_low">相机电量 %1$d%%</string>
@@ -337,10 +338,14 @@
 
     <!-- Service / UI log messages (also shown in the diagnostics sheet) -->
     <string name="log_not_ready_cannot_send_gps">尚未就绪，无法发送 GPS</string>
-    <string name="gps_sent_manually">位置已发送</string>
+    <string name="gps_sending_manually">正在发送位置</string>
     <string name="gps_send_refused_no_fix">未发送位置：正在等待 GPS 定位</string>
     <string name="gps_send_refused_stale">未发送位置：GPS 定位已过期，正在等待新的定位</string>
     <string name="gps_send_refused_accuracy">未发送位置：GPS 精度不足（需要误差在 %1$d 米以内）</string>
+    <string name="gps_not_sent">GPS 未发送：%1$s</string>
+    <string name="gps_send_rejected">相机拒绝了本次更新</string>
+    <string name="gps_send_timeout">相机未及时响应</string>
+    <string name="gps_send_write_failed">蓝牙写入失败（状态 %1$d）</string>
     <string name="log_time_synced">相机时间已与手机同步</string>
     <string name="log_not_ready_cannot_sync">未连接，无法同步时间</string>
     <string name="camera_found_connecting">%1$s 已开机，正在连接…</string>
@@ -352,8 +357,8 @@
     <string name="log_removed_startup_default">已取消 %1$s 的启动默认设置</string>
     <string name="log_set_startup_default">已把 %1$s 设为启动默认</string>
     <string name="log_deleted_camera">已删除 %1$s</string>
-    <string name="log_gps_sent_coords">已发送位置（%1$.5f, %2$.5f）</string>
-    <string name="log_gps_write_timeout">GPS 写入超时，已恢复就绪</string>
+    <string name="log_gps_sending_coords">正在发送位置（%1$.5f, %2$.5f）</string>
+    <string name="log_gps_write_timeout">GPS 写入超时，等待重新连接</string>
     <string name="log_gps_write_success">位置已发送</string>
     <string name="log_no_location_source">没有可用的定位来源</string>
     <string name="log_location_tracking_enabled">定位跟踪已开启（省电模式）</string>
