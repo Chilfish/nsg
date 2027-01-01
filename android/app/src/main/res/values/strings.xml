@@ -289,7 +289,7 @@
     </plurals>
     <string name="about_open_source_licenses_empty">No third-party licences to show.</string>
     <string name="about_view_project">View project</string>
-    <string name="about_credits">SnapBridge pairing protocol research by gkoh/furble. Nikon and SnapBridge are trademarks of Nikon Corporation; this app is not affiliated with Nikon.</string>
+    <string name="about_credits">Map data: OpenFreeMap and OpenStreetMap contributors, AMap (AutoNavi) and Google, depending on the selected map source. SnapBridge pairing protocol research by gkoh/furble. Nikon and SnapBridge are trademarks of Nikon Corporation; this app is not affiliated with Nikon.</string>
     <string name="about_disclaimer">Not affiliated with Nikon Corporation.</string>
 
     <!-- Update check (About screen, manual only) -->

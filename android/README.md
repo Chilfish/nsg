@@ -78,7 +78,7 @@ Open **Settings** from the Home screen. The important options are:
 
 - **Connection & sync**: **Connect automatically** (reconnect when the camera is switched on), **Set camera clock** (write the `TIME` characteristic on connect), and **Use GPS** (acquire location with or without a connected camera; turning it off does not affect the camera connection).
 - **Location updates**: **Power saver** (on connect, then every 5 minutes), **Balanced** (about every minute, or when you move), and **Realtime** (every 15 seconds while moving).
-- **Map**: **Show map preview** (hides the Home map card) and **Map source** (OpenFreeMap, AMap, or Google). The default follows the device region and any explicit choice is saved.
+- **Map**: **Show map preview** (shows the Home map card; turning it off also hides the expand button, so the full-screen map cannot be opened) and **Map source** (OpenFreeMap, AMap, or Google, with a line describing the selected source's region and coordinate system). A mainland China region defaults to AMap and other regions to OpenFreeMap; an explicit choice is saved and overrides the default.
 - **Preferred camera**: the camera to use when more than one is saved.
 - **Background**: battery-optimisation exemption status and a shortcut to allow background running.
 - **Permissions**: location and notification access status.
@@ -87,7 +87,33 @@ Open **Settings** from the Home screen. The important options are:
 
 ## Network use
 
-The app only uses the network in two cases: manual update checks from **About → Updates** (check and download), and loading map tiles or style data for the live map from the map source selected in Settings. Location coordinates sent to the camera and displayed in the numeric details are always WGS-84; GCJ-02 conversion only exists for rendering AMap tiles.
+The app uses the network in two places: map data for the optional live map, and the manual update check in **About → Updates**. Location updates to the camera use Bluetooth only.
+
+The map is rendered by MapLibre Native (BSD-2-Clause). It is listed with the other third-party licences in **About → Open source licences**.
+
+### Map traffic
+
+While the Home map preview or the full-screen map is on screen, the app requests data from the host of the selected source:
+
+| Map source | Hosts | Requests |
+| --- | --- | --- |
+| OpenFreeMap | `tiles.openfreemap.org` | Style JSON, vector tiles, raster layers from the style, fonts/glyphs and sprites |
+| AMap | `wprd01.is.autonavi.com` to `wprd04.is.autonavi.com` | Raster tiles; the URL carries tile `x`, `y`, `z` and fixed style parameters |
+| Google | `mt0.google.com` to `mt3.google.com` | Raster tiles; the URL carries tile `x`, `y`, `z` and a fixed layer parameter |
+
+Tile requests contain the tile coordinates (`x`, `y`, `z`) of the area being viewed and fixed source parameters. Because the map centres on the current fix, those tile coordinates reveal roughly where the phone is. The app adds no account, device or location identifier to map requests, and the marker is drawn locally: the fix is not sent to the map server beyond the tile coordinates of the area being viewed. As with any HTTP request, the server sees the phone's IP address.
+
+When AMap is selected, the marker and map camera use a GCJ-02 copy of the fix. The conversion is display-only: the Nikon GEO payload and the numeric coordinates on screen stay WGS-84.
+
+Each source shows its attribution on the map: `© OpenFreeMap © OpenStreetMap contributors`, `© AMap (AutoNavi)` or `© Google`.
+
+The AMap and Google endpoints are the vendors' public keyless tile CDNs, not their official SDK services. They need no API key or account, and their availability and terms can change.
+
+To turn map traffic off, set **Settings → Map → Show map preview** to off. The Home map card and its expand button disappear, so the full-screen map cannot be opened either, and the app sends no map requests.
+
+### Manual updates
+
+**About → Updates → Check** is the only update path and only runs when tapped; nothing checks for updates on launch or in the background. Check requests `releases/latest/download/update-manifest.json` from `github.com` (no GitHub API). If the manifest offers a newer version, **Download** fetches the APK URL from the manifest (a GitHub release asset) through the system DownloadManager, checks its `sha256`, and hands it to the system installer. The manifest request sends `User-Agent: NSG-Android` and no account or device identifier.
 
 
 ## Known issues
