@@ -129,6 +129,49 @@ fun BatteryGlyph(
     }
 }
 
+/** Wireless signal with a diagonal slash, used for the offline map chip. */
+@Composable
+fun OfflineGlyph(
+    modifier: Modifier = Modifier,
+    tint: Color = LocalContentColor.current,
+    strokeWidth: Dp = 1.8.dp
+) {
+    Canvas(modifier.size(20.dp)) {
+        val width = strokeWidth.toPx()
+        val stroke = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val w = size.width
+        val h = size.height
+        val cx = w * 0.5f
+        val cy = h * 0.70f
+        drawCircle(color = tint, radius = w * 0.07f, center = Offset(cx, cy))
+        drawArc(
+            color = tint,
+            startAngle = 225f,
+            sweepAngle = 90f,
+            useCenter = false,
+            topLeft = Offset(cx - w * 0.22f, cy - h * 0.22f),
+            size = Size(w * 0.44f, h * 0.44f),
+            style = stroke
+        )
+        drawArc(
+            color = tint,
+            startAngle = 225f,
+            sweepAngle = 90f,
+            useCenter = false,
+            topLeft = Offset(cx - w * 0.38f, cy - h * 0.38f),
+            size = Size(w * 0.76f, h * 0.76f),
+            style = stroke
+        )
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.16f, h * 0.16f),
+            end = Offset(w * 0.84f, h * 0.84f),
+            strokeWidth = width,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
 /** Four outward corner brackets, used for the "expand map" action. */
 @Composable
 fun ExpandGlyph(

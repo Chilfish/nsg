@@ -58,7 +58,7 @@ readable on one screen through cards and tone, not through explanatory text.
 | Block | Content | Weight |
 | --- | --- | --- |
 | Hero card | Status pill, "Camera details" text button, camera name, one detail line, primary action | Heaviest: 26dp, 24dp padding, `primaryContainer` when connected |
-| Map preview | `MapPreviewCard`: 200dp live map, custom marker, connectivity badge, no-location overlay, attribution, expand button | Second: 20dp corners, `surfaceContainerLow`; hidden when **Show map preview** is off |
+| Map preview | `MapPreviewCard`: 200dp live map, custom marker, problem-only connectivity chip, no-location overlay, attribution, expand button | Second: 20dp corners, `surfaceContainerLow`; hidden when **Show map preview** is off |
 | Info tiles | 2-column grid of `InfoTile`: label + 18dp glyph, value `titleLarge` | Second: 20dp, `surfaceContainerLow` |
 | Recent activity | `ActivitySection`: last 5 `ActivityEvent` rows | Lightest: `surfaceContainerLow`, 32dp badges |
 | Banner | `BackgroundBanner` when battery optimization is not exempt | Warning tone, only when needed |
@@ -93,27 +93,52 @@ Info tiles (`InfoTiles`, `chunked(2)`, each row `height(IntrinsicSize.Min)`, sin
 Serial number and pairing fields are **not** on Home; they live in Camera details. Actions that
 change settings are not on Home either; Home only shows current state and the connection action.
 
+Cold-start skeleton:
+
+- Until the view model has copied the first service snapshot into UI state, Home keeps the real
+  header and background banner and renders `HomeSkeleton` in the final content structure: hero card
+  block, 200dp map preview block (when **Show map preview** is on) and info tile blocks. Blocks use
+  theme container colors and 20dp corners with static bars, so previews and screenshot tests stay
+  deterministic. The skeleton does not compose the map or `EmptyCameraState`.
+- `MainViewModel` copies the service's connection state, saved/discovered cameras, active/default
+  camera, GPS state, GPS enabled, camera info and activity events synchronously and only then marks
+  `initialLoadComplete = true`; ongoing collectors start afterwards. `HomeLoadingPolicy` maps that
+  flag to `HomeContentPhase.Skeleton` / `Content`. The flag is never cleared, so unbinding and
+  rebinding the service on stop/start returns straight to content.
+- Skeleton to content is a plain fade (`Crossfade`, medium decelerate) with no scale or slide that
+  could move the map.
+
 Map preview (`MapPreviewCard`):
 
 - 200dp rounded card (`LocationMap`), non-interactive, follows every new fix (initial camera span
   ~800m on the fix). The empty-camera state also shows it under the pair prompt, so a fresh install
   has a live map with the explicit **No location available** overlay until a fix arrives.
+- The map surface stays behind a neutral `MapSurfaceSkeleton` until MapLibre reports the style is
+  ready and the first camera position is applied (`MapRevealPolicy`), then fades in. The first
+  camera position uses the fix from the initial snapshot, or one that arrives while the style is
+  still loading; it never shows the fallback centre and then snaps to the cached fix. With no fix
+  at all the fallback centre is the initial position and the **No location available** overlay
+  appears. A load failure reveals the surface so the problem chip can show instead of an endless
+  skeleton.
 - Custom centred 20dp marker drawn as a `SymbolLayer` icon (no second system marker). The expand
   button (`ExpandGlyph`, top end, 48dp `FilledTonalIconButton`) opens the Map page.
-- Top start connectivity badge: checking / loading / map loaded / offline / map data unavailable,
-  mirroring iOS `MapConnectivityStatus`. Offline and tile failure are distinguishable by icon,
-  container color and text.
+- Top start connectivity chip is shown **only** for `Offline` and `Unavailable`, mirroring iOS
+  `MapConnectivityStatus`. Offline uses `OfflineGlyph` on `tertiaryContainer`; map data unavailable
+  uses `Warning` on `errorContainer`, so the two are distinguishable by icon, container color and
+  text. `Checking`, `Loading` and `Available` render no chip; `MapConnectivityStatus.resolve`
+  semantics are unchanged.
 - Attribution sits bottom start in `labelSmall` on a translucent surface.
 - When a GCJ-02 source (AMap) is selected, only the marker and camera use the converted coordinate;
   numeric UI and GEO payloads stay WGS-84.
 
 Map page (`MapScreen`):
 
-- Header skeleton (back button + "Location map"); the map fills the rest of the screen.
+- Header skeleton (back button + "Location map"); the map fills the rest of the screen with the
+  same held-until-ready reveal as the preview.
 - Interactive pan/zoom, no recentering when new fixes arrive. The bottom-end recenter
   `FilledTonalIconButton` (shown only with a fix) is the only way to move the camera back to the
   current fix.
-- Same marker, badge, no-location overlay and attribution as the preview.
+- Same marker, problem-only connectivity chip, no-location overlay and attribution as the preview.
 
 ## 5. Settings sections
 

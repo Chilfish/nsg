@@ -24,6 +24,7 @@ import info.skyblond.nsp.map.MapCameraPolicy
 import info.skyblond.nsp.map.MapDisplayCoordinates
 import info.skyblond.nsp.map.MapFix
 import info.skyblond.nsp.map.MapLoadingState
+import info.skyblond.nsp.map.MapRevealPolicy
 import info.skyblond.nsp.map.MapSource
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -62,7 +63,8 @@ fun MapLibreMapCanvas(
     recenterKey: Int,
     viewportWidthDp: Double,
     modifier: Modifier = Modifier,
-    onLoadingStateChange: (MapLoadingState) -> Unit = {}
+    onLoadingStateChange: (MapLoadingState) -> Unit = {},
+    onReadyChange: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -70,6 +72,7 @@ fun MapLibreMapCanvas(
     val markerColor = MaterialTheme.colorScheme.primary
     val markerRing = MaterialTheme.colorScheme.surface
     val latestOnLoadingStateChange by rememberUpdatedState(onLoadingStateChange)
+    val latestOnReadyChange by rememberUpdatedState(onReadyChange)
 
     val markerBitmap = remember(markerColor, markerRing, density) {
         createMarkerBitmap(markerColor.toArgb(), markerRing.toArgb(), with(density) { 22.dp.toPx() })
@@ -90,6 +93,7 @@ fun MapLibreMapCanvas(
 
     SideEffect {
         controller.onLoadingStateChange = { latestOnLoadingStateChange(it) }
+        controller.onReadyChange = { latestOnReadyChange(it) }
         controller.update(
             fix = displayFix,
             source = source,
@@ -168,11 +172,15 @@ private class MapLibreController(
     private val markerBitmap: Bitmap
 ) {
     var onLoadingStateChange: (MapLoadingState) -> Unit = {}
+    var onReadyChange: (Boolean) -> Unit = {}
 
     private var map: MapLibreMap? = null
     private var destroyed = false
     private var started = false
     private var styleReady = false
+    private var initialCameraApplied = false
+    private var loadFailed = false
+    private var revealed = false
     private var appliedSourceId: String? = null
     private var hasCentered = false
     private var hasFallbackPositioned = false
@@ -226,10 +234,24 @@ private class MapLibreController(
         destroyed = true
         map = null
         onLoadingStateChange = {}
+        onReadyChange = {}
     }
 
     private fun reportLoading(state: MapLoadingState) {
-        if (!destroyed) onLoadingStateChange(state)
+        if (destroyed) return
+        if (state == MapLoadingState.Failed) {
+            loadFailed = true
+            updateReveal()
+        }
+        onLoadingStateChange(state)
+    }
+
+    /** Reports whether the map surface may be revealed (style ready + first camera applied). */
+    private fun updateReveal() {
+        val ready = MapRevealPolicy.shouldReveal(styleReady, initialCameraApplied, loadFailed)
+        if (ready == revealed) return
+        revealed = ready
+        if (!destroyed) onReadyChange(ready)
     }
 
     private fun applyLatestState(map: MapLibreMap) {
@@ -261,16 +283,23 @@ private class MapLibreController(
     private fun applyStyle(map: MapLibreMap, source: MapSource) {
         appliedSourceId = source.id
         styleReady = false
+        initialCameraApplied = false
+        loadFailed = false
         hasCentered = false
         hasFallbackPositioned = false
         lastAppliedFix = null
+        updateReveal()
         reportLoading(MapLoadingState.Loading)
         map.setStyle(buildStyle(source)) { style ->
             if (destroyed || appliedSourceId != source.id) return@setStyle
             setupMarkerLayer(style)
             styleReady = true
             updateMarker(map, latestFix)
+            // First camera position uses the fix from the initial snapshot, or one that arrived
+            // while the style was loading; the fallback centre is only for a still-missing fix.
             updateCamera(map, latestFix, forceCenter = true)
+            initialCameraApplied = true
+            updateReveal()
         }
     }
 

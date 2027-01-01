@@ -79,16 +79,25 @@ for in-progress states; do not draw custom spinners.
 
 | Component | Role |
 | --- | --- |
-| `LocationMap` | Shared map surface for the Home preview and the Map page: converts the WGS-84 fix for display (GCJ-02 only when the selected source uses it), renders marker, connectivity badge, no-location overlay and attribution, and delegates to MapLibre in the app or a deterministic placeholder in previews/tests |
+| `LocationMap` | Shared map surface for the Home preview and the Map page: converts the WGS-84 fix for display (GCJ-02 only when the selected source uses it), holds a neutral `MapSurfaceSkeleton` behind `MapRevealPolicy` until style + initial camera are ready (or loading failed), then fades in marker, problem-only connectivity chip, no-location overlay and attribution; delegates to MapLibre in the app or a deterministic placeholder in previews/tests |
 | `MapPreviewCard` | 200dp Home preview card with the top-end expand button (`ExpandGlyph`) |
 | `MapScreen` | Full-screen interactive map page with header skeleton and bottom-end recenter button |
-| `MapLibreMapCanvas` | `AndroidView` hosting MapLibre `MapView` with lifecycle observer, style loader (vector style URL or raster `TileSet`), `SymbolLayer` marker and camera follow policy; `MapView.onDestroy()` runs on dispose |
-| `MapConnectivityBadge` | Top-start pill: checking/loading (`AppLoadingIndicator`), map loaded (`CheckCircle`, `primaryContainer`), offline (`Warning`, `tertiaryContainer`), map data unavailable (`Warning`, `errorContainer`) |
+| `MapLibreMapCanvas` | `AndroidView` hosting MapLibre `MapView` with lifecycle observer, style loader (vector style URL or raster `TileSet`), `SymbolLayer` marker and camera follow policy; reports reveal readiness once the style is ready and the first camera position (snapshot/loading fix or fallback) is applied; `MapView.onDestroy()` runs on dispose |
+| `MapConnectivityBadge` | Top-start pill, only for problem states: offline (`OfflineGlyph`, `tertiaryContainer`), map data unavailable (`Warning`, `errorContainer`); silent for checking/loading/available |
 | `NoLocationOverlay` | Centred `LocationOn` + "No location available" surface when there is no valid fix |
 
 Previews and instrumented UI tests provide `LocalMapRendering = MapRendering.Placeholder` (auto in
 inspection mode) so no MapLibre classes or network are touched; `LocalMapConnectivityOverride`
-pins the badge state for deterministic tests.
+pins the connectivity state and `LocalMapRevealOverride` pins the placeholder reveal state for
+deterministic tests.
+
+### `HomeSkeleton` / `MapSurfaceSkeleton` (`Skeleton.kt`)
+
+`HomeSkeleton(showMapPreview)` is the static cold-start placeholder in the final Home structure:
+20dp hero card block with skeleton bars, 200dp map preview block when the preview is enabled, and
+a 2-column info tile grid. `MapSurfaceSkeleton` is the neutral `surfaceContainerHighest` surface
+that holds the map area until `MapRevealPolicy` allows the reveal. Both use theme container colors,
+20dp corners and no animation, so previews and screenshot tests are deterministic.
 
 ## 2. Glyphs
 
@@ -103,6 +112,7 @@ different one is needed.
 | `BatteryGlyph(level, …)` | Battery with fill by percent | Home battery tile |
 | `BluetoothGlyph` | Bluetooth | Defined for pairing contexts; not used on any current screen |
 | `ExpandGlyph` | Corner-bracket expand icon | Home map preview expand button |
+| `OfflineGlyph` | Wireless signal with a slash | Offline map connectivity chip |
 
 Use `material-icons-core` for everything else (`Settings`, `LocationOn`, `Refresh`, `PlayArrow`,
 `Add`, `Delete`, `CheckCircle`, `Notifications`, `Build`, `Warning`, `Info`, `MoreVert`,

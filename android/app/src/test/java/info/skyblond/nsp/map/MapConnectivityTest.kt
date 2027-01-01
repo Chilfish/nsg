@@ -50,4 +50,17 @@ class MapConnectivityTest {
             MapConnectivityStatus.resolve(networkAvailable = true, loadingState = MapLoadingState.Loaded)
         )
     }
+
+    @Test
+    fun onlyOfflineAndUnavailableShowTheConnectivityBadge() {
+        assertEquals(
+            setOf(MapConnectivityStatus.Offline, MapConnectivityStatus.Unavailable),
+            MapConnectivityStatus.entries.filter { it.showsBadge }.toSet()
+        )
+        assertEquals(false, MapConnectivityStatus.Checking.showsBadge)
+        assertEquals(false, MapConnectivityStatus.Loading.showsBadge)
+        assertEquals(false, MapConnectivityStatus.Available.showsBadge)
+        assertEquals(true, MapConnectivityStatus.Offline.showsBadge)
+        assertEquals(true, MapConnectivityStatus.Unavailable.showsBadge)
+    }
 }

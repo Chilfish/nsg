@@ -59,7 +59,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             val localBinder = binder as? CameraConnectionService.LocalBinder ?: return
             service = localBinder.service
-            _uiState.update { it.copy(serviceBound = true) }
+            applyServiceSnapshot(localBinder.service)
             collectServiceData()
             // Returning to the app is a strong signal that the user is about to shoot:
             // let the service wake a sleeping camera right away.
@@ -103,11 +103,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             startedService = true
         }
-        context.bindService(
+        val bound = context.bindService(
             Intent(context, CameraConnectionService::class.java),
             serviceConnection,
             Context.BIND_AUTO_CREATE
         )
+        if (!bound) {
+            // Without a service there will be no snapshot; leave the skeleton instead of waiting forever.
+            _uiState.update { it.copy(initialLoadComplete = true) }
+        }
     }
 
     fun unbindService() {
@@ -122,6 +126,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             service = null
             startedService = false
             _uiState.update { it.copy(serviceBound = false) }
+        }
+    }
+
+    /**
+     * Copies the service's current StateFlow snapshots into [UiState] and only then marks the
+     * initial load complete. Home renders its skeleton until this flag is set; ongoing flow
+     * collectors are started afterwards and keep the state current.
+     */
+    private fun applyServiceSnapshot(svc: CameraConnectionService) {
+        val savedCameras = svc.savedCameras.value
+        if (savedCameras.isNotEmpty()) loadSettings()
+        _uiState.update {
+            it.copy(
+                serviceBound = true,
+                connectionState = svc.state.value,
+                discoveredCameras = svc.discoveredCameras.value,
+                savedCameras = savedCameras,
+                defaultCameraName = svc.defaultCameraName.value,
+                activeCameraName = svc.activeCameraName.value,
+                gpsState = svc.gpsState.value,
+                gpsEnabled = svc.gpsEnabled.value,
+                cameraInfo = svc.cameraInfo.value,
+                activityEvents = svc.activityEvents.value,
+                initialLoadComplete = true
+            )
         }
     }
 
@@ -378,6 +407,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     data class UiState(
         val serviceBound: Boolean = false,
+        /** True once the first service snapshot has been copied into this state. Never reset. */
+        val initialLoadComplete: Boolean = false,
         val connectionState: ConnectionState = ConnectionState.Idle,
         val discoveredCameras: List<DiscoveredCamera> = emptyList(),
         val savedCameras: List<PairedCamera> = emptyList(),

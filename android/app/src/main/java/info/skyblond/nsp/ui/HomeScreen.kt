@@ -4,13 +4,13 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -90,55 +90,22 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             HomeHeader(onOpenSettings = onOpenSettings)
-            val cameras = uiState.savedCameras
-            AnimatedContent(
-                targetState = cameras.isEmpty(),
-                transitionSpec = {
-                    (fadeIn(tween(Motion.DurationMedium, easing = Motion.EmphasizedDecelerate)) +
-                        scaleIn(
-                            tween(Motion.DurationMedium, easing = Motion.EmphasizedDecelerate),
-                            initialScale = 0.96f
-                        )) togetherWith
-                        fadeOut(tween(Motion.DurationShort, easing = Motion.EmphasizedAccelerate))
-                },
+            Crossfade(
+                targetState = HomeLoadingPolicy.phase(uiState.initialLoadComplete),
+                animationSpec = tween(Motion.DurationMedium, easing = Motion.EmphasizedDecelerate),
                 label = "homeContent"
-            ) { empty ->
-                if (empty) {
-                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        EmptyCameraState(onPair = onOpenPair)
-                        if (uiState.showMapPreview) {
-                            MapPreviewCard(
-                                gpsState = uiState.gpsState,
-                                source = uiState.mapSource,
-                                onExpand = onOpenMap
-                            )
-                        }
-                    }
-                } else {
-                    val camera = cameras.firstOrNull { it.name == uiState.activeCameraName }
-                        ?: uiState.defaultCameraName?.let { name -> cameras.firstOrNull { it.name == name } }
-                        ?: cameras.first()
-                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        CameraHero(
-                            camera = camera,
-                            uiState = uiState,
-                            onConnect = { onConnect(camera) },
-                            onDisconnect = onDisconnect,
-                            onSyncNow = onSyncNow,
-                            onOpenDetails = { onOpenDetails(camera) }
-                        )
-                        if (uiState.showMapPreview) {
-                            MapPreviewCard(
-                                gpsState = uiState.gpsState,
-                                source = uiState.mapSource,
-                                onExpand = onOpenMap
-                            )
-                        }
-                        InfoTiles(camera = camera, uiState = uiState)
-                        if (uiState.activityEvents.isNotEmpty()) {
-                            ActivitySection(events = uiState.activityEvents)
-                        }
-                    }
+            ) { phase ->
+                when (phase) {
+                    HomeContentPhase.Skeleton -> HomeSkeleton(showMapPreview = uiState.showMapPreview)
+                    HomeContentPhase.Content -> HomeContent(
+                        uiState = uiState,
+                        onOpenPair = onOpenPair,
+                        onConnect = onConnect,
+                        onDisconnect = onDisconnect,
+                        onSyncNow = onSyncNow,
+                        onOpenDetails = onOpenDetails,
+                        onOpenMap = onOpenMap
+                    )
                 }
             }
             AnimatedVisibility(
@@ -147,6 +114,56 @@ fun HomeScreen(
                 exit = shrinkVertically(tween(Motion.DurationShort)) + fadeOut(tween(Motion.DurationShort))
             ) {
                 BackgroundBanner(onAllowBackground = onAllowBackground)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeContent(
+    uiState: MainViewModel.UiState,
+    onOpenPair: () -> Unit,
+    onConnect: (PairedCamera) -> Unit,
+    onDisconnect: () -> Unit,
+    onSyncNow: () -> Unit,
+    onOpenDetails: (PairedCamera) -> Unit,
+    onOpenMap: () -> Unit
+) {
+    val cameras = uiState.savedCameras
+    if (cameras.isEmpty()) {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            EmptyCameraState(onPair = onOpenPair)
+            if (uiState.showMapPreview) {
+                MapPreviewCard(
+                    gpsState = uiState.gpsState,
+                    source = uiState.mapSource,
+                    onExpand = onOpenMap
+                )
+            }
+        }
+    } else {
+        val camera = cameras.firstOrNull { it.name == uiState.activeCameraName }
+            ?: uiState.defaultCameraName?.let { name -> cameras.firstOrNull { it.name == name } }
+            ?: cameras.first()
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            CameraHero(
+                camera = camera,
+                uiState = uiState,
+                onConnect = { onConnect(camera) },
+                onDisconnect = onDisconnect,
+                onSyncNow = onSyncNow,
+                onOpenDetails = { onOpenDetails(camera) }
+            )
+            if (uiState.showMapPreview) {
+                MapPreviewCard(
+                    gpsState = uiState.gpsState,
+                    source = uiState.mapSource,
+                    onExpand = onOpenMap
+                )
+            }
+            InfoTiles(camera = camera, uiState = uiState)
+            if (uiState.activityEvents.isNotEmpty()) {
+                ActivitySection(events = uiState.activityEvents)
             }
         }
     }
