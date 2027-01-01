@@ -245,6 +245,23 @@
     <string name="about_credits">SnapBridge pairing protocol research by gkoh/furble. Nikon and SnapBridge are trademarks of Nikon Corporation; this app is not affiliated with Nikon.</string>
     <string name="about_disclaimer">Not affiliated with Nikon Corporation.</string>
 
+    <!-- Update check (About screen, manual only) -->
+    <string name="about_section_update">Updates</string>
+    <string name="about_update_title">Check for updates</string>
+    <string name="about_update_idle">Releases are published on GitHub</string>
+    <string name="about_update_checking">Checking for updates…</string>
+    <string name="about_update_up_to_date">You’re on the latest version</string>
+    <string name="about_update_available">Version %1$s is available</string>
+    <string name="about_update_failed">Couldn’t check for updates: %1$s</string>
+    <string name="about_update_check">Check</string>
+    <string name="about_update_download">Download</string>
+    <string name="about_update_download_size">Download · %1$s</string>
+    <string name="about_update_cancel_download">Cancel download</string>
+    <string name="about_update_install">Install update</string>
+    <string name="about_update_download_failed">Download failed: %1$s</string>
+    <string name="about_update_no_notes">See the release page for what changed.</string>
+    <string name="about_update_release_notes">Release notes</string>
+
     <!-- Camera details sheet -->
     <string name="details_title">Camera details</string>
     <string name="details_section_device">From the camera</string>

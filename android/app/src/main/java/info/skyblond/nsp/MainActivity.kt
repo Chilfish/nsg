@@ -68,8 +68,18 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun ConnectedApp(viewModel: MainViewModel) {
     val uiState by viewModel.uiState.collectAsState()
+    val updateState by viewModel.updateState.collectAsState()
     val context = LocalContext.current
     val batteryExempt = rememberBatteryExempt(context)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    // Returning from the system installer / permission screen: re-check what is on disk.
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) viewModel.onUpdateScreenResumed()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val requestBatteryExemption: () -> Unit = {
         val intent = Intent(
@@ -103,14 +113,19 @@ private fun ConnectedApp(viewModel: MainViewModel) {
             onLocationRefreshChange = { viewModel.setLocationRefreshMode(it) },
             onSpoofNameChange = { viewModel.setSpoofName(it) },
             onFixedDeviceIdChange = { viewModel.setFixedDeviceId(it) },
-            onAllowBackground = requestBatteryExemption
+            onAllowBackground = requestBatteryExemption,
+            onCheckUpdate = { viewModel.onCheckUpdateClicked() },
+            onDownloadUpdate = { viewModel.onDownloadUpdateClicked() },
+            onCancelUpdateDownload = { viewModel.onCancelUpdateDownloadClicked() },
+            onInstallUpdate = { viewModel.onInstallUpdateClicked() }
         )
     }
 
     NikonApp(
         uiState = uiState,
         actions = actions,
-        batteryExempt = batteryExempt
+        batteryExempt = batteryExempt,
+        updateState = updateState
     )
 }
 

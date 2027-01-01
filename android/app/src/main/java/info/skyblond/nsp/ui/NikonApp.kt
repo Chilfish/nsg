@@ -29,6 +29,7 @@ import info.skyblond.nsp.data.DiscoveredCamera
 import info.skyblond.nsp.data.LocationRefreshMode
 import info.skyblond.nsp.data.PairedCamera
 import info.skyblond.nsp.data.PairingDataSelection
+import info.skyblond.nsp.update.UpdateSnapshot
 import info.skyblond.nsp.ui.theme.Motion
 
 /** All user intents the UI can raise; MainActivity wires these to the view model. */
@@ -51,7 +52,11 @@ class AppActions(
     val onLocationRefreshChange: (LocationRefreshMode) -> Unit = {},
     val onSpoofNameChange: (String) -> Unit = {},
     val onFixedDeviceIdChange: (String) -> Unit = {},
-    val onAllowBackground: () -> Unit = {}
+    val onAllowBackground: () -> Unit = {},
+    val onCheckUpdate: () -> Unit = {},
+    val onDownloadUpdate: () -> Unit = {},
+    val onCancelUpdateDownload: () -> Unit = {},
+    val onInstallUpdate: () -> Unit = {}
 )
 
 private enum class AppScreen { Home, Pair, Settings, About }
@@ -67,7 +72,8 @@ private enum class AppScreen { Home, Pair, Settings, About }
 fun NikonApp(
     uiState: MainViewModel.UiState,
     actions: AppActions,
-    batteryExempt: Boolean = true
+    batteryExempt: Boolean = true,
+    updateState: UpdateSnapshot = UpdateSnapshot()
 ) {
     var screen by rememberSaveable { mutableStateOf(AppScreen.Home) }
     var pairReturnTo by rememberSaveable { mutableStateOf(AppScreen.Home) }
@@ -207,7 +213,12 @@ fun NikonApp(
                         screen = AppScreen.Settings
                     },
                     onOpenUrl = { url -> openUrl(url) },
-                    dependencies = remember { readDependencies(context.resources) }
+                    dependencies = remember { readDependencies(context.resources) },
+                    updateState = updateState,
+                    onCheckUpdate = actions.onCheckUpdate,
+                    onDownloadUpdate = actions.onDownloadUpdate,
+                    onCancelUpdateDownload = actions.onCancelUpdateDownload,
+                    onInstallUpdate = actions.onInstallUpdate
                 )
             }
         }

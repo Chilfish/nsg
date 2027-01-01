@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -30,13 +32,18 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +62,10 @@ import androidx.compose.ui.unit.dp
 import info.skyblond.nsp.BuildConfig
 import info.skyblond.nsp.R
 import info.skyblond.nsp.ui.theme.Motion
+import info.skyblond.nsp.update.DownloadState
+import info.skyblond.nsp.update.UpdateManifest
+import info.skyblond.nsp.update.UpdateSnapshot
+import info.skyblond.nsp.update.UpdateUiState
 import org.json.JSONObject
 
 const val APP_REPOSITORY_URL = "https://github.com/Chilfish/nsg"
@@ -98,7 +109,12 @@ fun AboutScreen(
     dependencies: List<OpenSourceDependency>,
     modifier: Modifier = Modifier,
     versionName: String = BuildConfig.VERSION_NAME,
-    initiallyExpanded: Boolean = false
+    initiallyExpanded: Boolean = false,
+    updateState: UpdateSnapshot = UpdateSnapshot(),
+    onCheckUpdate: () -> Unit = {},
+    onDownloadUpdate: () -> Unit = {},
+    onCancelUpdateDownload: () -> Unit = {},
+    onInstallUpdate: () -> Unit = {}
 ) {
     var licensesExpanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
 
@@ -110,6 +126,15 @@ fun AboutScreen(
             AboutHeader(onBack = onBack)
 
             AboutIdentity(versionName = versionName)
+
+            AboutUpdateSection(
+                state = updateState,
+                onCheck = onCheckUpdate,
+                onDownload = onDownloadUpdate,
+                onCancelDownload = onCancelUpdateDownload,
+                onInstall = onInstallUpdate,
+                onOpenUrl = onOpenUrl
+            )
 
             AboutSection(title = stringResource(R.string.about_section_links)) {
                 AboutLinkRow(
@@ -226,6 +251,188 @@ private fun AboutIdentity(versionName: String) {
                 .padding(top = 4.dp)
                 .widthIn(max = 480.dp)
         )
+    }
+}
+
+/**
+ * Manual update entry: a row to check the published manifest and, when a newer version exists,
+ * the release notes with a download → install action. Never checks on its own.
+ */
+@Composable
+private fun AboutUpdateSection(
+    state: UpdateSnapshot,
+    onCheck: () -> Unit,
+    onDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onInstall: () -> Unit,
+    onOpenUrl: (String) -> Unit
+) {
+    val checking = state.check == UpdateUiState.Checking
+    val status = when (val check = state.check) {
+        UpdateUiState.Idle -> stringResource(R.string.about_update_idle)
+        UpdateUiState.Checking -> stringResource(R.string.about_update_checking)
+        is UpdateUiState.UpToDate -> stringResource(R.string.about_update_up_to_date)
+        is UpdateUiState.Available -> stringResource(R.string.about_update_available, check.manifest.versionName)
+        is UpdateUiState.Failed -> stringResource(R.string.about_update_failed, check.reason)
+    }
+    // A failed re-check keeps the version already offered and shows the error as a second line.
+    val failureLine = when {
+        state.check is UpdateUiState.Failed -> null // already the status line
+        !state.checkError.isNullOrBlank() -> stringResource(R.string.about_update_failed, state.checkError)
+        else -> null
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text = stringResource(R.string.about_section_update),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 12.dp)
+        )
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerLow
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    GlyphBadge(
+                        size = 36.dp,
+                        shape = RoundedCornerShape(14.dp),
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    ) {
+                        Icon(
+                            Icons.Filled.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.about_update_title),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = status,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (state.check is UpdateUiState.Failed) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = onCheck,
+                        enabled = !checking,
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        if (checking) {
+                            AppLoadingIndicator(size = 18.dp)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(stringResource(R.string.about_update_check))
+                    }
+                }
+                if (failureLine != null) {
+                    Text(
+                        text = failureLine,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                val available = state.check as? UpdateUiState.Available
+                if (available != null) {
+                    AboutUpdateDetails(
+                        manifest = available.manifest,
+                        download = state.download,
+                        onDownload = onDownload,
+                        onCancelDownload = onCancelDownload,
+                        onInstall = onInstall,
+                        onOpenReleaseNotes = { onOpenUrl(releaseUrl(available.manifest.tag)) }
+                    )
+                }
+                if (state.download == DownloadState.FAILED && !state.downloadError.isNullOrBlank()) {
+                    Text(
+                        text = stringResource(R.string.about_update_download_failed, state.downloadError),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun releaseUrl(tag: String): String = "$APP_REPOSITORY_URL/releases/tag/$tag"
+
+@Composable
+private fun AboutUpdateDetails(
+    manifest: UpdateManifest,
+    download: DownloadState,
+    onDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onInstall: () -> Unit,
+    onOpenReleaseNotes: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (manifest.notes.isNotBlank()) {
+            Text(
+                text = manifest.notes.trim(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .heightIn(max = 200.dp)
+                    .verticalScroll(rememberScrollState())
+            )
+        } else {
+            Text(
+                text = stringResource(R.string.about_update_no_notes),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            TextButton(onClick = onOpenReleaseNotes) {
+                Text(stringResource(R.string.about_update_release_notes))
+            }
+        }
+        val size = manifest.apk.sizeLabel
+        val actionModifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+        when (download) {
+            DownloadState.IDLE, DownloadState.FAILED -> Button(
+                onClick = onDownload,
+                modifier = actionModifier
+            ) {
+                Text(
+                    if (size.isBlank()) stringResource(R.string.about_update_download)
+                    else stringResource(R.string.about_update_download_size, size)
+                )
+            }
+            DownloadState.DOWNLOADING -> OutlinedButton(
+                onClick = onCancelDownload,
+                modifier = actionModifier
+            ) {
+                AppLoadingIndicator(size = 18.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.about_update_cancel_download))
+            }
+            DownloadState.READY -> Button(
+                onClick = onInstall,
+                modifier = actionModifier
+            ) {
+                Text(stringResource(R.string.about_update_install))
+            }
+        }
     }
 }
 

@@ -27,6 +27,11 @@ import info.skyblond.nsp.ui.MainViewModel
 import info.skyblond.nsp.ui.NikonApp
 import info.skyblond.nsp.ui.readDependencies
 import info.skyblond.nsp.ui.theme.NikonSmartGPSTheme
+import info.skyblond.nsp.update.DownloadState
+import info.skyblond.nsp.update.UpdateAsset
+import info.skyblond.nsp.update.UpdateManifest
+import info.skyblond.nsp.update.UpdateSnapshot
+import info.skyblond.nsp.update.UpdateUiState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -86,25 +91,53 @@ class NikonAppFlowTest {
             lastFixedId = it
             calls += "fixedId:$it"
         },
-        onAllowBackground = { calls += "allowBackground" }
+        onAllowBackground = { calls += "allowBackground" },
+        onCheckUpdate = { calls += "checkUpdate" },
+        onDownloadUpdate = { calls += "downloadUpdate" },
+        onCancelUpdateDownload = { calls += "cancelUpdateDownload" },
+        onInstallUpdate = { calls += "installUpdate" }
     )
+
+    private lateinit var updateState: MutableState<UpdateSnapshot>
 
     private fun setApp(
         initial: MainViewModel.UiState,
-        batteryExempt: Boolean = true
+        batteryExempt: Boolean = true,
+        initialUpdate: UpdateSnapshot = UpdateSnapshot()
     ) {
         state = mutableStateOf(initial)
+        updateState = mutableStateOf(initialUpdate)
         rule.setContent {
             NikonSmartGPSTheme(darkTheme = false, dynamicColor = false) {
                 NikonApp(
                     uiState = state.value,
                     actions = actions,
-                    batteryExempt = batteryExempt
+                    batteryExempt = batteryExempt,
+                    updateState = updateState.value
                 )
             }
         }
         rule.waitForIdle()
     }
+
+    private fun updateUpdate(transform: (UpdateSnapshot) -> UpdateSnapshot) {
+        rule.runOnIdle { updateState.value = transform(updateState.value) }
+        rule.waitForIdle()
+    }
+
+    private val testManifest = UpdateManifest(
+        versionName = "1.0.4",
+        versionCode = 5,
+        tag = "v1.0.4",
+        publishedAt = "2027-01-01T12:00:00Z",
+        notes = "- Fixed waking the camera",
+        apk = UpdateAsset(
+            name = "nsg.apk",
+            url = "https://github.com/Chilfish/nsg/releases/download/v1.0.4/nsg.apk",
+            sizeBytes = 8_716_288L,
+            sha256 = "abc123"
+        )
+    )
 
     private fun update(transform: (MainViewModel.UiState) -> MainViewModel.UiState) {
         rule.runOnIdle { state.value = transform(state.value) }
@@ -517,6 +550,71 @@ class NikonAppFlowTest {
         rule.onNodeWithContentDescription(text(R.string.cd_back)).performClick()
         rule.waitForIdle()
         rule.onNodeWithText(text(R.string.home_title)).assertIsDisplayed()
+    }
+
+    // -------------------------------------------------------------------------
+    // Manual update check (About)
+    // -------------------------------------------------------------------------
+
+    private fun openAbout() {
+        rule.onNodeWithContentDescription(text(R.string.home_settings)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.settings_about_open)).performClick()
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun about_updateCheckIsManualAndShowsAvailableThenDownload() {
+        setApp(MainViewModel.UiState(serviceBound = true))
+        openAbout()
+
+        rule.onNodeWithText(text(R.string.about_update_title)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.about_update_idle)).assertIsDisplayed()
+
+        rule.onNodeWithText(text(R.string.about_update_check)).performClick()
+        rule.waitForIdle()
+        assert("checkUpdate" in calls)
+        updateUpdate { it.copy(check = UpdateUiState.Checking) }
+        rule.onNodeWithText(text(R.string.about_update_checking)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.about_update_check)).assertIsNotEnabled()
+
+        updateUpdate { it.copy(check = UpdateUiState.Available(testManifest)) }
+        rule.onNodeWithText(text(R.string.about_update_available, "1.0.4")).assertIsDisplayed()
+        rule.onNodeWithText("- Fixed waking the camera").assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.about_update_download_size, "8.3 MB")).performClick()
+        rule.waitForIdle()
+        assert("downloadUpdate" in calls)
+
+        updateUpdate { it.copy(download = DownloadState.DOWNLOADING) }
+        rule.onNodeWithText(text(R.string.about_update_cancel_download)).performClick()
+        rule.waitForIdle()
+        assert("cancelUpdateDownload" in calls)
+
+        updateUpdate { it.copy(download = DownloadState.READY) }
+        rule.onNodeWithText(text(R.string.about_update_install)).performClick()
+        rule.waitForIdle()
+        assert("installUpdate" in calls)
+
+        updateUpdate { it.copy(download = DownloadState.FAILED, downloadError = "timeout") }
+        rule.onNodeWithText(text(R.string.about_update_download_failed, "timeout")).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.about_update_download_size, "8.3 MB")).assertIsDisplayed()
+    }
+
+    @Test
+    fun about_updateUpToDateAndFailedStates() {
+        setApp(MainViewModel.UiState(serviceBound = true))
+        openAbout()
+
+        updateUpdate { it.copy(check = UpdateUiState.UpToDate("1.0.3")) }
+        rule.onNodeWithText(text(R.string.about_update_up_to_date)).assertIsDisplayed()
+
+        updateUpdate { it.copy(check = UpdateUiState.Failed("HTTP 404"), checkError = "HTTP 404") }
+        rule.onNodeWithText(text(R.string.about_update_failed, "HTTP 404")).assertIsDisplayed()
+
+        // A failed re-check keeps the version already offered, and shows why the check failed.
+        updateUpdate { it.copy(check = UpdateUiState.Available(testManifest), checkError = "timeout") }
+        rule.onNodeWithText(text(R.string.about_update_available, "1.0.4")).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.about_update_failed, "timeout")).assertIsDisplayed()
     }
 
     @Test

@@ -242,6 +242,23 @@
     <string name="about_credits">SnapBridge 配对协议研究来自 gkoh/furble。Nikon 与 SnapBridge 是尼康公司的商标；本应用与尼康公司无关。</string>
     <string name="about_disclaimer">与尼康公司无关。</string>
 
+    <!-- Update check (About screen, manual only) -->
+    <string name="about_section_update">更新</string>
+    <string name="about_update_title">检查更新</string>
+    <string name="about_update_idle">新版本发布在 GitHub</string>
+    <string name="about_update_checking">正在检查更新…</string>
+    <string name="about_update_up_to_date">已是最新版本</string>
+    <string name="about_update_available">发现新版本 %1$s</string>
+    <string name="about_update_failed">检查更新失败：%1$s</string>
+    <string name="about_update_check">检查</string>
+    <string name="about_update_download">下载</string>
+    <string name="about_update_download_size">下载 · %1$s</string>
+    <string name="about_update_cancel_download">取消下载</string>
+    <string name="about_update_install">安装更新</string>
+    <string name="about_update_download_failed">下载失败：%1$s</string>
+    <string name="about_update_no_notes">打开发布页查看更新内容。</string>
+    <string name="about_update_release_notes">查看更新说明</string>
+
     <!-- Camera details sheet -->
     <string name="details_title">相机详情</string>
     <string name="details_section_device">相机报告</string>

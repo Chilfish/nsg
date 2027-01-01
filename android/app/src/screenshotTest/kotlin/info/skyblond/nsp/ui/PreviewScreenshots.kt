@@ -12,6 +12,11 @@ import info.skyblond.nsp.service.ActivityKind
 import info.skyblond.nsp.service.ConnectionState
 import info.skyblond.nsp.service.GpsState
 import info.skyblond.nsp.ui.theme.NikonSmartGPSTheme
+import info.skyblond.nsp.update.DownloadState
+import info.skyblond.nsp.update.UpdateAsset
+import info.skyblond.nsp.update.UpdateManifest
+import info.skyblond.nsp.update.UpdateSnapshot
+import info.skyblond.nsp.update.UpdateUiState
 
 private val previewCamera = PairedCamera(
     name = "Mock_Camera_0001",
@@ -260,16 +265,35 @@ private fun ScreenshotSettingsEmpty() {
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun PreviewAbout(dependencies: List<OpenSourceDependency>, expanded: Boolean = false) {
+private fun PreviewAbout(
+    dependencies: List<OpenSourceDependency>,
+    expanded: Boolean = false,
+    updateState: UpdateSnapshot = UpdateSnapshot()
+) {
     NikonSmartGPSTheme(dynamicColor = false) {
         AboutScreen(
             onBack = {},
             onOpenUrl = {},
             dependencies = dependencies,
-            initiallyExpanded = expanded
+            initiallyExpanded = expanded,
+            updateState = updateState
         )
     }
 }
+
+private val previewManifest = UpdateManifest(
+    versionName = "1.0.4",
+    versionCode = 5,
+    tag = "v1.0.4",
+    publishedAt = "2027-01-01T12:00:00Z",
+    notes = "- Fixed waking the camera from standby\n- Tuned location send cadence",
+    apk = UpdateAsset(
+        name = "nsg.apk",
+        url = "https://github.com/Chilfish/nsg/releases/download/v1.0.4/nsg.apk",
+        sizeBytes = 8_716_288L,
+        sha256 = "abc123"
+    )
+)
 
 @PreviewLightDark
 @Preview(name = "About", showSystemUi = true, widthDp = 412, heightDp = 915)
@@ -296,6 +320,40 @@ private fun ScreenshotAboutLicences() {
             OpenSourceDependency("kotlinx.coroutines", "https://github.com/Kotlin/kotlinx.coroutines", "Apache License 2.0")
         ),
         expanded = true
+    )
+}
+
+@PreviewLightDark
+@Preview(name = "About – update available", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotAboutUpdateAvailable() {
+    PreviewAbout(
+        dependencies = emptyList(),
+        updateState = UpdateSnapshot(check = UpdateUiState.Available(previewManifest))
+    )
+}
+
+@Preview(name = "About – update ready", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotAboutUpdateReady() {
+    PreviewAbout(
+        dependencies = emptyList(),
+        updateState = UpdateSnapshot(
+            check = UpdateUiState.Available(previewManifest),
+            download = DownloadState.READY
+        )
+    )
+}
+
+@Preview(name = "About – checking", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotAboutChecking() {
+    PreviewAbout(
+        dependencies = emptyList(),
+        updateState = UpdateSnapshot(check = UpdateUiState.Checking)
     )
 }
 

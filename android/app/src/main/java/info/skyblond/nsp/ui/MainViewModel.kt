@@ -10,6 +10,7 @@ import android.os.IBinder
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import info.skyblond.nsp.BuildConfig
 import info.skyblond.nsp.ble.CameraInfo
 import info.skyblond.nsp.data.DiscoveredCamera
 import info.skyblond.nsp.data.LocationRefreshMode
@@ -20,6 +21,8 @@ import info.skyblond.nsp.service.ActivityEvent
 import info.skyblond.nsp.service.CameraConnectionService
 import info.skyblond.nsp.service.ConnectionState
 import info.skyblond.nsp.service.GpsState
+import info.skyblond.nsp.update.UpdateCenter
+import info.skyblond.nsp.update.UpdateSnapshot
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,10 +36,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val settingsRepository = SettingsRepository(application)
 
+    private val updateCenter = UpdateCenter(
+        context = application,
+        currentVersionName = BuildConfig.VERSION_NAME,
+        scope = viewModelScope
+    )
+
     private var service: CameraConnectionService? = null
 
     private val _uiState = MutableStateFlow(UiState())
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
+
+    val updateState: StateFlow<UpdateSnapshot> = updateCenter.state
 
     private var startedService = false
     private val serviceJobs = mutableListOf<Job>()
@@ -297,6 +308,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         settingsRepository.setFixedDeviceId(sanitized)
         _uiState.update { it.copy(fixedDeviceId = sanitized) }
     }
+
+    // -------------------------------------------------------------------------
+    // Updates (manual only; nothing runs in the background)
+    // -------------------------------------------------------------------------
+
+    fun onCheckUpdateClicked() = updateCenter.checkNow()
+
+    fun onDownloadUpdateClicked() = updateCenter.startDownload()
+
+    fun onCancelUpdateDownloadClicked() = updateCenter.cancelDownload()
+
+    fun onInstallUpdateClicked() = updateCenter.install()
+
+    fun onUpdateScreenResumed() = updateCenter.refreshDownloadState()
 
     private fun ensureServiceStarted() {
         if (startedService) return
