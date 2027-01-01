@@ -1,0 +1,318 @@
+package info.skyblond.nsp.ui
+
+import androidx.compose.runtime.Composable
+import com.android.tools.screenshot.PreviewTest
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewLightDark
+import info.skyblond.nsp.ble.CameraInfo
+import info.skyblond.nsp.data.DiscoveredCamera
+import info.skyblond.nsp.data.PairedCamera
+import info.skyblond.nsp.service.ActivityEvent
+import info.skyblond.nsp.service.ActivityKind
+import info.skyblond.nsp.service.ConnectionState
+import info.skyblond.nsp.service.GpsState
+import info.skyblond.nsp.ui.theme.NikonSmartGPSTheme
+
+private val previewCamera = PairedCamera(
+    name = "Mock_Camera_0001",
+    address = "00:11:22:33:44:55",
+    addressType = 2,
+    device = 0x0A0B0C0DL,
+    nonce = 0x01020304L,
+    controllerName = "Mock_Controller_0001",
+    classicAddress = "00:11:22:33:44:56",
+    serial = "MOCK0001"
+)
+
+private val previewGps = GpsState(
+    enabled = true,
+    hasFix = true,
+    latitude = 12.3456,
+    longitude = 123.4567,
+    accuracyMeters = 8f,
+    lastFixTime = 1_767_000_000_000L,
+    lastSentTime = 1_767_000_000_000L
+)
+
+private val previewActivity = listOf(
+    ActivityEvent(ActivityKind.Location, "Location shared with camera", 1_767_000_000_000L),
+    ActivityEvent(ActivityKind.Clock, "Camera clock updated", 1_766_999_940_000L),
+    ActivityEvent(ActivityKind.Connected, "Camera connected", 1_766_999_880_000L),
+    ActivityEvent(ActivityKind.Info, "Camera woken over Bluetooth (screen stays off)", 1_766_999_700_000L)
+)
+
+private fun previewState(
+    connectionState: ConnectionState = ConnectionState.Idle,
+    cameras: List<PairedCamera> = listOf(previewCamera),
+    gps: GpsState = GpsState(),
+    discovered: List<DiscoveredCamera> = emptyList(),
+    autoConnect: Boolean = true,
+    fixedDeviceId: String = "",
+    activity: List<ActivityEvent> = previewActivity
+) = MainViewModel.UiState(
+    serviceBound = true,
+    connectionState = connectionState,
+    savedCameras = cameras,
+    discoveredCameras = discovered,
+    defaultCameraName = cameras.firstOrNull()?.name,
+    activeCameraName = cameras.firstOrNull()?.name,
+    cameraInfo = CameraInfo(model = "Mock Camera", serial = "MOCK0001", batteryPercent = 78),
+    gpsState = gps,
+    activityEvents = activity,
+    autoConnect = autoConnect,
+    syncClock = true,
+    fixedDeviceId = fixedDeviceId
+)
+
+@Composable
+private fun PreviewApp(state: MainViewModel.UiState, batteryExempt: Boolean = true) {
+    NikonSmartGPSTheme(dynamicColor = false) {
+        NikonApp(uiState = state, actions = AppActions(), batteryExempt = batteryExempt)
+    }
+}
+
+@Composable
+private fun PreviewPair(state: MainViewModel.UiState) {
+    NikonSmartGPSTheme(dynamicColor = false) {
+        PairScreen(
+            uiState = state,
+            onSelect = {},
+            onSearchAgain = {},
+            onCancel = {},
+            onDone = {}
+        )
+    }
+}
+
+@Composable
+private fun PreviewSettings(state: MainViewModel.UiState, batteryExempt: Boolean = true) {
+    NikonSmartGPSTheme(dynamicColor = false) {
+        SettingsScreen(
+            uiState = state,
+            batteryExempt = batteryExempt,
+            onBack = {},
+            onAddCamera = {},
+            onConnectCamera = {},
+            onDisconnect = {},
+            onSetDefault = {},
+            onDeleteCamera = {},
+            onRemovePairingData = {},
+            onAutoExtract = {},
+            onConnectWithFixedId = {},
+            onAutoConnectChange = {},
+            onSyncClockChange = {},
+            onLocationRefreshChange = {},
+            onSpoofNameChange = {},
+            onFixedDeviceIdChange = {},
+            onAllowBackground = {},
+            onOpenDetails = {},
+            onOpenAbout = {}
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Home
+// ---------------------------------------------------------------------------
+
+@PreviewLightDark
+@Preview(name = "Home – no camera", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotHomeEmpty() {
+    PreviewApp(previewState(cameras = emptyList()))
+}
+
+@Preview(name = "Home – no camera + banner", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotHomeEmptyBanner() {
+    PreviewApp(previewState(cameras = emptyList()), batteryExempt = false)
+}
+
+@Preview(name = "Home – waiting", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotHomeWaiting() {
+    PreviewApp(previewState(connectionState = ConnectionState.Waiting))
+}
+
+@Preview(name = "Home – asleep", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotHomeStandby() {
+    PreviewApp(previewState(connectionState = ConnectionState.Standby))
+}
+
+@Preview(name = "Home – reconnecting", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotHomeReconnecting() {
+    PreviewApp(previewState(connectionState = ConnectionState.Reconnecting))
+}
+
+@PreviewLightDark
+@Preview(name = "Home – connected", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotHomeConnected() {
+    PreviewApp(previewState(connectionState = ConnectionState.Ready, gps = previewGps))
+}
+
+@Preview(name = "Home – locating", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotHomeLocating() {
+    PreviewApp(
+        previewState(
+            connectionState = ConnectionState.Ready,
+            gps = GpsState(enabled = true, hasFix = false)
+        )
+    )
+}
+
+@Preview(name = "Home – error + banner", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotHomeError() {
+    PreviewApp(
+        previewState(connectionState = ConnectionState.Error("Camera disconnected")),
+        batteryExempt = false
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Pair
+// ---------------------------------------------------------------------------
+
+@Preview(name = "Pair – searching", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotPairSearching() {
+    PreviewPair(previewState(cameras = emptyList(), connectionState = ConnectionState.Scanning))
+}
+
+@Preview(name = "Pair – found", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotPairFound() {
+    PreviewPair(
+        previewState(
+            cameras = emptyList(),
+            connectionState = ConnectionState.Scanning,
+            discovered = listOf(
+                DiscoveredCamera(
+                    name = "Mock_Camera_0001",
+                    address = "00:11:22:33:44:55",
+                    manufacturerData = null,
+                    isNew = true
+                ),
+                DiscoveredCamera(
+                    name = "Mock_Camera_0002",
+                    address = "00:11:22:33:44:66",
+                    manufacturerData = null,
+                    isNew = false
+                )
+            )
+        )
+    )
+}
+
+@Preview(name = "Pair – not found", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotPairNotFound() {
+    // The scan has finished (searchFinished) with no cameras discovered.
+    PreviewPair(previewState(cameras = emptyList(), connectionState = ConnectionState.Error("")))
+}
+
+@Preview(name = "Pair – bonding", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotPairBonding() {
+    PreviewPair(previewState(cameras = emptyList(), connectionState = ConnectionState.Bonding))
+}
+
+// ---------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------
+
+@PreviewLightDark
+@Preview(name = "Settings", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotSettings() {
+    PreviewSettings(previewState(connectionState = ConnectionState.Ready, gps = previewGps))
+}
+
+@Preview(name = "Settings – empty + banner", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotSettingsEmpty() {
+    PreviewSettings(
+        previewState(cameras = emptyList(), fixedDeviceId = "445D4B24"),
+        batteryExempt = false
+    )
+}
+
+// ---------------------------------------------------------------------------
+// About
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun PreviewAbout(dependencies: List<OpenSourceDependency>, expanded: Boolean = false) {
+    NikonSmartGPSTheme(dynamicColor = false) {
+        AboutScreen(
+            onBack = {},
+            onOpenUrl = {},
+            dependencies = dependencies,
+            initiallyExpanded = expanded
+        )
+    }
+}
+
+@PreviewLightDark
+@Preview(name = "About", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotAbout() {
+    PreviewAbout(
+        listOf(
+            OpenSourceDependency("AndroidX", "https://developer.android.com/jetpack/androidx", "Apache License 2.0"),
+            OpenSourceDependency("Kotlin", "https://github.com/JetBrains/kotlin", "Apache License 2.0"),
+            OpenSourceDependency("kotlinx.coroutines", "https://github.com/Kotlin/kotlinx.coroutines", "Apache License 2.0")
+        )
+    )
+}
+
+@Preview(name = "About – licences expanded", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotAboutLicences() {
+    PreviewAbout(
+        listOf(
+            OpenSourceDependency("AndroidX", "https://developer.android.com/jetpack/androidx", "Apache License 2.0"),
+            OpenSourceDependency("Kotlin", "https://github.com/JetBrains/kotlin", "Apache License 2.0"),
+            OpenSourceDependency("kotlinx.coroutines", "https://github.com/Kotlin/kotlinx.coroutines", "Apache License 2.0")
+        ),
+        expanded = true
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Camera details sheet
+// ---------------------------------------------------------------------------
+
+@Preview(name = "Camera details", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotCameraDetails() {
+    NikonSmartGPSTheme(dynamicColor = false) {
+        CameraDetailsSheet(
+            camera = previewCamera,
+            uiState = previewState(connectionState = ConnectionState.Ready, gps = previewGps),
+            onDismiss = {},
+            onResetPairing = {}
+        )
+    }
+}
