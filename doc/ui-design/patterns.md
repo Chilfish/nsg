@@ -1,0 +1,176 @@
+# Page patterns
+
+> Skeleton and building blocks for screens. Values in [visual.md](./visual.md), components in
+> [components.md](./components.md), redundancy rules in [information-density.md](./information-density.md).
+
+## 1. Each screen answers one question
+
+Decide the screen's question first; pick content by that question, not by the data model.
+
+| Screen | Question it answers | Primary action |
+| --- | --- | --- |
+| Home | How is my camera right now? | Connect / Disconnect / Wake camera / Sync clock & location |
+| Pair | How do I get a camera paired? | Choose a camera / Search again / Done |
+| Settings | Which behavior do I change? | Camera management, switches, permission entries |
+| Camera details (sheet) | What are all the facts about this camera? | Reset pairing |
+
+Every block on a screen must map to a row in this table. A block that does not belongs in Camera
+details, or is deleted.
+
+## 2. Screen skeleton
+
+```
+Scaffold(contentPadding = padding) {          // insets from the system
+  ScreenColumn(contentPadding = padding, verticalArrangement = spacedBy(16.dp)) {
+    Header                                    // FilledTonalIconButton + headlineLarge SemiBold
+    <Screen content>
+  }
+}
+```
+
+- No `TopAppBar`. The header is a plain `Row`: a `FilledTonalIconButton` for back/close/settings and
+  the page title at `headlineLarge` SemiBold, 12dp apart.
+- Home: title "Your camera" (`home_title`) on the left, `FilledTonalIconButton(Settings)` on the
+  right. Settings: back button + "Settings". Pair: close button + "Pair a camera".
+- The camera name on Home is `headlineMedium` inside the hero, right under the status pill; it
+  replaces a section title — no extra label above the card says what it is.
+- The page-level scroll and width cap are inside `ScreenColumn`; screens do not add their own
+  `verticalScroll`.
+
+## 3. Page types
+
+| Type | Screens | Structure |
+| --- | --- | --- |
+| Status hub | Home | One hero card + info tiles + activity + banner |
+| Management list | Settings | Section title + one card per section |
+| Wizard | Pair | Header + stage content with `AnimatedContent` |
+| Details sheet | Camera details | Header row + grouped cards + destructive action |
+
+## 4. Home: the hero-first layout
+
+The Home screen must feel spacious without being empty: state, location state and device state are
+readable on one screen through cards and tone, not through explanatory text.
+
+| Block | Content | Weight |
+| --- | --- | --- |
+| Hero card | Status pill, "Camera details" text button, camera name, one detail line, primary action | Heaviest: 26dp, 24dp padding, `primaryContainer` when connected |
+| Info tiles | 2-column grid of `InfoTile`: label + 18dp glyph, value `titleLarge` | Second: 20dp, `surfaceContainerLow` |
+| Recent activity | `ActivitySection`: last 5 `ActivityEvent` rows | Lightest: `surfaceContainerLow`, 32dp badges |
+| Banner | `BackgroundBanner` when battery optimization is not exempt | Warning tone, only when needed |
+
+Hero states:
+
+- **No camera** (`EmptyCameraState`): 88dp `IconBadge(LocationOn)`, `headlineMedium` title, one body
+  line, full-width 52dp "Pair a camera" button, and a 20dp `surfaceContainerLow` card with three
+  `FeatureRow`s (camera auto-connect, location sharing, clock sync) explaining what pairing buys.
+- **Connected**: `primaryContainer`; pill shows a dot + "Connected"; detail line is location state
+  (Share location / Locating / Location off) plus "Last shared HH:mm" or "Not shared yet"; actions are
+  a 52dp "Sync clock & location" button and a full-width `TextButton` "Disconnect".
+- **In progress** (waiting, reconnecting, scanning, connecting, discovering, pairing, bonding):
+  `surfaceContainerHigh`; pill shows `AppLoadingIndicator(14dp)` + status; actions are a
+  `FilledTonalButton` "Disconnect".
+- **Asleep** (standby): `surfaceContainerHighest`; pill "Camera asleep"; hint "Half-press the shutter
+  to wake it, or tap Wake camera."; action is a 52dp "Wake camera" button with `PlayArrow`.
+- **Idle with a saved camera**: `surfaceContainerHigh`; pill "Not connected"; action "Connect".
+- **Error**: `surfaceContainerHigh`; pill uses `errorContainer` and shows the title
+  `home_error_title`; detail line is the reason (`titleSmall`, `error`) followed by the hint
+  (`bodyMedium`, `onSurfaceVariant`).
+
+Info tiles (`InfoTiles`, `chunked(2)`, each row `height(IntrinsicSize.Min)`, single tile fills the row):
+
+| State | Tiles |
+| --- | --- |
+| Connected | Battery (`BatteryGlyph`, `%d%%`, `error` below 20%), Camera clock (Synced / Off), Location updates (cadence) |
+| Not connected | Auto-connect (On / Off), Set camera clock (On / Off), Location updates (cadence), Last shared (HH:mm / Never) |
+
+Serial number and pairing fields are **not** on Home; they live in Camera details. Actions that
+change settings are not on Home either; Home only shows current state and the connection action.
+
+## 5. Settings sections
+
+One `SettingsSection(title)` per card: `titleSmall` + `onSurfaceVariant`, then a 20dp
+`surfaceContainerLow` card. Section spacing 20dp, card spacing 10dp.
+
+| Section | Content |
+| --- | --- |
+| Cameras | `SavedCameraCard` list (inside the card, not separate cards) + `InCardActionRow` list |
+| Connection & sync | `SettingSwitchRow` Auto connect, `SettingSwitchRow` Set camera clock, `LocationRefreshSetting` |
+| Background (`Background`) | `SettingStatusRow` Let the app run in the background (`CheckCircle`), Location access (`LocationOn`), Notifications (`Notifications`) |
+| Advanced (no section title; its own card) | `SettingSwitchRow` "Advanced Settings" (`Build`) opens `AnimatedVisibility` with two `OutlinedTextField`s (controller name, controller ID) and a nested collapsible event log (`AutoMirrored.Filled.List`, 36dp `secondaryContainer` badge + `Switch`) |
+| About | Centered `settings_about_body` / `settings_about_text` |
+
+Camera management has no section title either: the Cameras card sits directly under the Settings
+header, and its first state is the empty text `cameras_empty` when nothing is saved.
+
+`SavedCameraCard` (inside the Cameras card, padding 16/12):
+
+1. Row: 44dp `GlyphBadge` (`primaryContainer` if connected, else `surfaceContainerHighest`) with
+   `CameraGlyph`; name `titleMedium` SemiBold; serial / controller ID `bodySmall`; `MoreVert` menu.
+2. Status pills row (6dp apart, top 10dp) when there is state to show: connected (primary container),
+   connecting (tertiary container + status text), Default, battery (error container below 20%).
+3. Action row (8dp apart, top 12dp): tonal primary ("Connect now" / "Disconnect") with weight 1 +
+   `TextButton` "Stop auto" (or "Cancel" outlined while connecting).
+
+`InCardActionRow`: flat row, padding 16/14, 36dp badge (14dp corners; `errorContainer` when
+destructive), title `titleMedium`, trailing 18dp `KeyboardArrowRight`. Used for Add camera, Connect
+with saved controller ID (when a fixed ID is set), Remove pairing data (destructive, only when
+pairing data exists).
+
+Setting rows: title `titleMedium`; a body line only when the title alone cannot say it (empty
+strings are not rendered). `SettingStatusRow` places an animated status word (`animateColorAsState`)
+after the title and a chevron at the end.
+
+## 6. Pair screen
+
+- Header: `FilledTonalIconButton(Close)` + "Pair a camera".
+- Stages are `PairStage { Search, Progress, Success, Error }`, switched with `AnimatedContent`.
+- Search: short title (`titleMedium`) plus one line of guidance (`bodyMedium`, `onSurfaceVariant`)
+  above a `SectionCard` (padding `vertical 4dp`, `animateContentSize`) that lists found cameras as
+  `CameraRow`s in a `Column(spacedBy(2.dp))`. Each `CameraRow` is a 40dp, 14dp-corner
+  `GlyphBadge(primaryContainer)` with `CameraGlyph`, name `titleMedium`, address `bodySmall`, and a
+  `StatusPill` when the camera was already set up. No dividers between rows.
+- Searching: `CenteredState` with `AppLoadingIndicator(48.dp)` and `CenteredMessage`.
+- Not found: `CenteredState` with `CenteredMessage` and a `FilledTonalButton` "Search again".
+- Progress: `CenteredState(topPadding = 48.dp)` with `AppLoadingIndicator(56.dp)`, step title
+  (`CenteredMessage`) and, for bonding, a hint line.
+- Success: 64dp `IconBadge(CheckCircle, primary)` + `CenteredMessage` + full-width "Done" `Button`.
+- Error: 64dp `IconBadge(Warning, errorContainer)` + `CenteredMessage` with the generic title, the
+  technical reason as `bodySmall` `onSurfaceVariant` centered, and a retry `Button`.
+
+## 7. Camera details sheet
+
+`ModalBottomSheet`; header `Row` with 48dp `GlyphBadge(primaryContainer)` + camera name
+`titleLarge` SemiBold + a `StatusPill` (Connected, or Default). Body: three `DetailsCard` groups,
+each a `labelLarge` `onSurfaceVariant` title plus a 20dp `surfaceContainerLow` surface of
+`DetailRow`s (min height 44dp, padding vertical 8, label `bodyMedium` `onSurfaceVariant` weight 0.9,
+value `bodyMedium` end-aligned weight 1.1, monospace for identifiers):
+
+| Group | Rows |
+| --- | --- |
+| Device | Model, Serial, Battery |
+| Pairing | Controller ID (`0x%08X`), Controller name, Bluetooth address (all monospace) |
+| Location (connected only) | Coordinates (`%.5f, %.5f`), Accuracy (`±%1$.0f m`), Last shared, Sent this session |
+
+Bottom: a 20dp surface at `errorContainer.copy(alpha = 0.55f)` holding a `TextButton` with `Delete`
+icon and "Remove pairing data" (text in `error`), opening an `AlertDialog` to confirm.
+
+## 8. Accessibility
+
+- Touch targets: buttons ≥ 48dp (52dp on Home, 48dp banner, 44dp minimum within Settings cards);
+  icon buttons are 48dp `IconButton` / `FilledTonalIconButton`; `DetailRow` min height 44dp.
+- Every string from resources (`stringResource`); no literal UI text in composables.
+- Icon-only controls carry `contentDescription`; icons that repeat a text label use `null`.
+- Status is never color-only: pill text names the state; battery shows both number and glyph color.
+- Text scales with the system font size: use `Text` with theme styles, no fixed heights on text
+  containers other than button heights.
+- Both `values/strings.xml` and `values-zh/strings.xml` carry every key.
+
+## 9. Checklist for new screens
+
+- [ ] The screen's question is in the table in §1; every block maps to it.
+- [ ] `Scaffold` + `ScreenColumn(contentPadding = padding)`; no `TopAppBar`.
+- [ ] One hero or primary card; no divider; cards do not nest.
+- [ ] Every state has a `@PreviewTest`: empty, loading/in-progress, error, connected (light + dark).
+- [ ] Tokens only: color, shape, motion from the theme.
+- [ ] Strings in both locales; no explanatory subtitles unless the title cannot say it.
+- [ ] Screenshot references regenerated with `:app:updateDebugScreenshotTest`.

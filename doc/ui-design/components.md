@@ -1,0 +1,136 @@
+# Components
+
+> How to use the shared Compose components in
+> `android/app/src/main/java/info/skyblond/nsp/ui/`. Prefer these over new layouts; no synonym
+> components. Screen assembly is in [patterns.md](./patterns.md), values in [visual.md](./visual.md).
+
+## 1. Shared components
+
+All are in package `info.skyblond.nsp.ui`.
+
+### `ScreenColumn`
+
+```kotlin
+@Composable
+fun ScreenColumn(
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(12.dp),
+    content: @Composable ColumnScope.() -> Unit
+)
+```
+
+- The single scroll container for every full screen: `fillMaxSize`, IME-aware (`imePadding`), content
+  centered, `widthIn(max = 640.dp)`, horizontal padding 20dp, vertical padding 8dp, `verticalScroll`.
+- Pass the `PaddingValues` from `Scaffold` as `contentPadding` so status and navigation bar insets
+  are respected. Never hard-code a top inset.
+- Override `verticalArrangement` per screen: 16dp on Home, 20dp on Settings, 16dp on Pair.
+
+### `SectionCard`
+
+`Surface` with `fillMaxWidth`, default shape `shapes.large` (20dp), default color
+`surfaceContainerLow`, default padding 16dp, content in a `Column`. Use for groups of rows. Do not
+nest a `SectionCard` in another; use a tonal `Surface` tile or a plain `Row` inside.
+
+### `SectionHeader`
+
+`labelLarge`, `primary`, padding `start 4dp, top 16dp, bottom 2dp`. Used with `SectionCard` groups.
+Screens that group by `SettingsSection` use their own `titleSmall` + `onSurfaceVariant` title instead;
+do not use both in one screen.
+
+### `CenteredState` / `CenteredMessage`
+
+`CenteredState` is a centered `Column` with `topPadding = 40.dp`, `spacedBy(12.dp)`. `CenteredMessage`
+is a `titleMedium` title plus optional `bodyMedium` on `onSurfaceVariant`, centered. Use together for
+empty, searching and result states; put the action button or `StatusPill` inside `CenteredState`
+after the message.
+
+### `StatusPill`
+
+```kotlin
+@Composable
+fun StatusPill(
+    text: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    containerColor: Color = colorScheme.secondaryContainer,
+    contentColor: Color = colorScheme.onSecondaryContainer
+)
+```
+
+- Full-round `Surface`, 12dp / 6dp padding, `labelMedium`, optional 16dp icon.
+- Colors are always passed by the caller, following [visual.md §1.3](./visual.md#13-semantic-status-colors).
+- The Home hero uses its own pill (`HeroStatusPill`) because it hosts an inline loading dot at 14dp.
+
+### `GlyphBadge` / `IconBadge`
+
+`GlyphBadge` is a `Surface` of `size` (default 44dp) with a shape (default `CircleShape`), container
+and content color, centered content. `IconBadge` wraps an `ImageVector` at `size * 0.5f` inside a
+`GlyphBadge` (default 48dp). Use as the leading visual of rows, cards and empty states. Sizes in use:
+88dp (empty state), 48dp (sheet header), 44dp (camera rows, settings rows), 36dp (in-card action
+rows), 32dp (activity rows).
+
+### `AppLoadingIndicator`
+
+Wraps M3 Expressive `LoadingIndicator` with `size` (default 40dp) and `color` (default `primary`). Use
+for in-progress states; do not draw custom spinners.
+
+## 2. Glyphs
+
+`Glyphs.kt` draws outline Canvas glyphs for concepts `material-icons-core` does not ship. They tint
+from `LocalContentColor` (or `tint`) and default to `Modifier.size(20.dp)`; pass a size when a
+different one is needed.
+
+| Glyph | Concept | Where used |
+| --- | --- | --- |
+| `CameraGlyph` | A camera | Empty-state feature rows, Settings camera badge, Pair rows, details sheet header |
+| `ClockGlyph` | Camera clock | Feature rows, Home clock tile, Settings sync-clock row, activity rows |
+| `BatteryGlyph(level, …)` | Battery with fill by percent | Home battery tile |
+| `BluetoothGlyph` | Bluetooth | Defined for pairing contexts; not used on any current screen |
+
+Use `material-icons-core` for everything else (`Settings`, `LocationOn`, `Refresh`, `PlayArrow`,
+`Add`, `Delete`, `CheckCircle`, `Notifications`, `Build`, `Warning`, `Info`, `MoreVert`,
+`ArrowBack`, `Close`, `KeyboardArrowRight`, `AutoMirrored.Filled.Send`, `AutoMirrored.Filled.List`).
+Do not add the extended icon pack.
+
+## 3. Icon budget
+
+Icons appear in three places only: primary action buttons, navigation entries, and status or category
+markers.
+
+| Context | Size |
+| --- | --- |
+| Button icon | 20dp (empty-state button 20dp, other full-width buttons 18–20dp) |
+| Row leading icon (settings rows, feature rows) | 18dp |
+| Glyph inside 44dp badge | 22dp |
+| Activity row glyph inside 32dp badge | 16dp |
+| Hero pill icon | 16dp |
+| Trailing chevron in settings rows | 18dp |
+
+- Decorative icons are removed: no corner watermark on the hero, no icons next to dividers.
+- The same icon is not repeated in one row: if the title row already has the glyph, the button does not
+  repeat it.
+- Button icon to text gap 8dp.
+- Every icon-only button carries a `contentDescription` from strings; decorative icons use `null`.
+
+## 4. Overlays
+
+| Overlay | Component | Use |
+| --- | --- | --- |
+| Camera details | `ModalBottomSheet` + `rememberBottomSheetState(SheetValue.Hidden, setOf(Hidden, Expanded))` | Read-only facts plus reset pairing |
+| Camera actions | `DropdownMenu` on `MoreVert` | Camera details, Recover controller ID from SnapBridge, Forget |
+| Confirm destructive | `AlertDialog` | Remove pairing data (checkbox list), Reset pairing, Forget camera |
+
+- The sheet has two states only (hidden / expanded): it is a details panel, not a drag-resizable drawer.
+- Destructive confirm buttons use `error` text and stay disabled until a valid choice is made.
+
+## 5. Anti-patterns
+
+| Don't | Do |
+| --- | --- |
+| New `Card` wrapper | `SectionCard` or tonal `Surface` |
+| `HorizontalDivider` between list items | Spacing and tonal surfaces |
+| `CircularProgressIndicator` | `AppLoadingIndicator` or the hero pill dot |
+| Extended `material-icons-extended` | `material-icons-core` + `Glyphs.kt` |
+| Same glyph in the row title and the row button | Glyph once, button text only |
+| Hard-coded top padding for status bar | `Scaffold` `PaddingValues` into `ScreenColumn` |
