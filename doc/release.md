@@ -95,8 +95,8 @@ The `sha256` stays the same as long as the APK is unchanged.
 
 ## 5. Signing key
 
-- One keystore, generated locally, stored base64 in `KEYSTORE_BASE64` (with the password and
-  alias secrets listed in `android/README.md`). Keep an offline copy: **losing it means installed
-  devices can never update**.
+- One keystore, generated locally, stored base64 in `KEYSTORE_BASE64` (with the store/key
+  passwords and alias secrets listed in `android/README.md`). Keep an offline copy: **losing it
+  means installed devices can never update**.
 - The app is pre-public-release; a single key for this self-signed distribution is enough.
   Switching keys later requires uninstalling the old app.
