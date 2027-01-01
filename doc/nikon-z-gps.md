@@ -70,9 +70,18 @@ After a successful pairing, the camera advertises **manufacturer data** when it 
 |------|--------------|--------------------------------------------|
 | 0–1  | `companyID`  | `0x0399` (Nikon), little-endian            |
 | 2–5  | `device`     | The saved 4-byte `device` id, little-endian |
-| 6    | `zero`       | `0x00`                                     |
+| 6    | `state`      | Camera power state: `0x1E` awake, `0x1F` powered-on standby (screen off) |
 
 Total length: **7 bytes**.
+
+The state byte lets a controller distinguish an awake camera from one that is powered on
+but asleep. A camera in powered-on standby still advertises and accepts a BLE connection;
+connecting wakes it (the lens/aperture may move, while the screen stays off). The first
+connection is then closed by the camera with `status=19` (`GATT_CONN_TERMINATE_PEER_USER`)
+before GATT is ready; a second connection to the now-awake camera succeeds normally. Only
+`0x1E` and `0x1F` have been confirmed; treat unknown values as awake and connect normally.
+See [`android-standby-wake.md`](android-standby-wake.md) for the Android wake policy and
+power trade-offs.
 
 To reconnect, scan for the same service UUID plus manufacturer data whose `companyID` is `0x0399` and whose `device` field matches the value negotiated during pairing.
 
@@ -455,7 +464,8 @@ An OS-level filter on the camera name would be more selective, but in testing it
 |-------|--------|
 | **Bluetooth Classic bonding** | Required after the `ID` write. The camera uses a separate classic Bluetooth address; the phone must discover and bond that address. See section 5.5. |
 | **Random BLE address** | The camera's BLE address can change between power cycles. Saved addresses should be treated as a last-known hint; reconnect is more reliable when scanning for the current advertisement. |
-| **`TIME` characteristic** | Documented and present in the service, but **not observed to be required** for GPS-only operation.  The GPS payload already contains a full timestamp. |
+| **Advertisement state byte** | Reconnect manufacturer data byte 6 is `0x1E` awake / `0x1F` powered-on standby. A standby camera can be woken by a BLE connection; see [`android-standby-wake.md`](android-standby-wake.md). |
+| **`TIME` characteristic** | Documented and present in the service. The Android app writes it on connect (UTC timestamp + timezone offsets); the GPS payload also contains a UTC timestamp. |
 | **`NOT2` and `GEO` constants** | `NOT2` (`0x200A`) and a constant value `00 01` named `GEO` are declared but unused in the known flow.  They may be used for an explicit camera-to-app “send GPS now” request, but this is unverified. |
 | **Update frequency** | The protocol does not enforce a rate.  Send a `GEO` write whenever a fresh GPS fix is available (e.g., once per second). |
 | **Remote vs smart mode** | If the camera exposes `REMOTE_PAIR` (`0x2087`), that is the ML-L7 remote mode, which does not support GPS.  The camera should **not** expose that characteristic when in smart-device mode. |

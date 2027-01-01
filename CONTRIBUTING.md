@@ -13,7 +13,7 @@ This guide covers how to build the project, report bugs, and submit changes. Ple
 - `android/` — the Android app that feeds GPS data to Nikon Z-series cameras over Bluetooth smart-device mode.
 - `esp32/` — the ESP32 firmware, the final product. See `esp32/README.md` for supported boards and build environments.
 - `kotlin-poc/` — a Linux PoC (requires BlueZ). **Legacy**: it is no longer the development focus, but contributions are still accepted.
-- `doc/` — protocol reverse-engineering notes (`doc/nikon-z-gps.md`) and the Android PoC design (`doc/android-poc.md`).
+- `doc/` — protocol reverse-engineering notes (`doc/nikon-z-gps.md`), Android PoC design (`doc/android-poc.md`), and Android investigation notes (`doc/android17-pairing-notes.md`, `doc/android-standby-wake.md`).
 
 The development focus is on `android/` and `esp32/`.
 
@@ -24,7 +24,7 @@ The development focus is on `android/` and `esp32/`.
 Requirements:
 
 - JDK 17 or newer (a recent LTS such as 17 or 21 is recommended)
-- Android SDK with platform 36 (or simply use Android Studio)
+- Android SDK with platform 37 (or simply use Android Studio)
 - Gradle is provided by the wrapper (`android/gradlew`)
 
 Build:
@@ -40,7 +40,13 @@ Run unit tests:
 ./gradlew :app:testDebugUnitTest
 ```
 
-The debug APK is produced at `android/app/build/outputs/apk/debug/`. You can also open the `android/` folder in Android Studio and run the app on a device.
+Run the Compose UI flow tests on a connected device or emulator (the debug build uses `info.skyblond.nsp.dev`):
+
+```sh
+./gradlew :app:connectedDebugAndroidTest
+```
+
+Compose previews for the main screens are in `android/app/src/main/java/info/skyblond/nsp/ui/Previews.kt`. The debug APK is produced at `android/app/build/outputs/apk/debug/`. You can also open the `android/` folder in Android Studio and run the app on a device.
 
 ### ESP32 firmware
 

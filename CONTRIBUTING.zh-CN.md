@@ -15,7 +15,7 @@
 - `android/` —— Android 应用，通过蓝牙智能设备模式向尼康 Z 系列相机提供 GPS 数据。
 - `esp32/` —— ESP32 固件，即最终产品。支持的开发板与构建环境请参阅 `esp32/README.md`。
 - `kotlin-poc/` —— Linux 上的 PoC（需要 BlueZ）。**已弃用**：不再是开发重点，但仍接受贡献。
-- `doc/` —— 协议逆向工程笔记（`doc/nikon-z-gps.md`）与 Android PoC 设计文档（`doc/android-poc.md`）。
+- `doc/` —— 协议逆向工程笔记（`doc/nikon-z-gps.md`）、Android PoC 设计文档（`doc/android-poc.md`）以及 Android 调研笔记（`doc/android17-pairing-notes.md`、`doc/android-standby-wake.md`）。
 
 开发重点在 `android/` 和 `esp32/`。
 
@@ -26,7 +26,7 @@
 环境要求：
 
 - JDK 17 或更新版本（建议使用较新的 LTS，如 17 或 21）
-- Android SDK，包含 platform 36（或者直接使用 Android Studio）
+- Android SDK，包含 platform 37（或者直接使用 Android Studio）
 - Gradle 由 wrapper 提供（`android/gradlew`）
 
 构建：
@@ -42,7 +42,13 @@ cd android
 ./gradlew :app:testDebugUnitTest
 ```
 
-调试 APK 生成于 `android/app/build/outputs/apk/debug/`。你也可以在 Android Studio 中打开 `android/` 目录并直接运行到设备上。
+在已连接的设备或模拟器上运行 Compose UI 流程测试（debug 构建包名为 `info.skyblond.nsp.dev`）：
+
+```sh
+./gradlew :app:connectedDebugAndroidTest
+```
+
+主要页面的 Compose 预览位于 `android/app/src/main/java/info/skyblond/nsp/ui/Previews.kt`。调试 APK 生成于 `android/app/build/outputs/apk/debug/`。你也可以在 Android Studio 中打开 `android/` 目录并直接运行到设备上。
 
 ### ESP32 固件
 

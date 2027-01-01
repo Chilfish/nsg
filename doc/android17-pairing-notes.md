@@ -3,7 +3,8 @@
 > Notes from an audit of the `android/` app (January 2027): Android 17 (API 37) adaptation,
 > pairing-flow troubleshooting, and the fixes that followed.
 > The protocol itself is documented in [`nikon-z-gps.md`](nikon-z-gps.md); the Android PoC
-> architecture is in [`android-poc.md`](android-poc.md).
+> architecture is in [`android-poc.md`](android-poc.md); the standby-wake investigation is in
+> [`android-standby-wake.md`](android-standby-wake.md).
 > Test setup: a phone running Android 17 (API 37) and a Nikon Z30 camera in Bluetooth
 > smart-device pairing mode.
 
@@ -32,7 +33,7 @@ adb -s <serial> shell dumpsys package <pkg> | grep -E 'targetSdk|runtime permiss
 
 | Change | Impact | Adaptation |
 |---|---|---|
-| `ACCESS_LOCAL_NETWORK` runtime permission (part of the `NEARBY_DEVICES` group; guards GATT, Bluetooth discovery and other local network access) | With `targetSdk >= 37` Bluetooth is blocked until it is granted; devices upgraded from an older OS may get a separate prompt | Declared in the manifest; `PermissionHandler.runtimeForSdk` adds it when `sdk >= 37`; the grant callback re-checks `RequiredPermissions.allGranted` instead of trusting the result map. `compileSdk` is still 36, so the permission is referenced as a string constant |
+| `ACCESS_LOCAL_NETWORK` runtime permission (part of the `NEARBY_DEVICES` group; guards GATT, Bluetooth discovery and other local network access) | With `targetSdk >= 37` Bluetooth is blocked until it is granted; devices upgraded from an older OS may get a separate prompt | Declared in the manifest; `PermissionHandler.runtimeForSdk` adds it when `sdk >= 37`; the grant callback re-checks `RequiredPermissions.allGranted` instead of trusting the result map. The project now compiles against API 37 (minor API level 2) and still references the permission as a string constant |
 | Large screens ignore orientation / size restrictions | Rotation can recreate the Activity and tear down the connection | `MainActivity` declares `configChanges` (orientation/screenSize/screenLayout/smallestScreenSize/density/keyboard/keyboardHidden/navigation) |
 | Autonomous re-pairing for bonded peripherals: the system may silently repair a lost bond; on failure it sends `ACTION_KEY_MISSING` (API 36+) | A lost bond may come back by itself, or need a manual re-pair | The receiver also listens for `ACTION_KEY_MISSING` (`RECEIVER_NOT_EXPORTED`) and logs it |
 | Protected broadcasts are no longer delivered to dynamically registered receivers in background processes (Android 15+, see §4.1) | `ACTION_BOND_STATE_CHANGED` never arrives, so the pairing flow hangs | Poll `device.bondState` instead (§4.2) |
@@ -202,4 +203,4 @@ Fix:
 | Stale bond removal | "Pair new camera" removes a BOND_BONDED classic device that is not ours. If the phone also uses SnapBridge with that camera, that bond is removed too — an intentional trade-off. |
 | OEM re-pairing logs | OEM stacks can log their own "remote initiated bonding, skip removing the bond" messages; these do not affect the flow. |
 | `ACCESS_LOCAL_NETWORK` | Same `NEARBY_DEVICES` group; granted together with `BLUETOOTH_SCAN`/`CONNECT`, but requested explicitly so an upgrade prompt is handled. |
-| Location | The app sends a fake GPS fix; the foreground service still requests location updates and needs `ACCESS_FINE_LOCATION`, requested separately from Bluetooth. |
+| Location | The app sends the phone's real GPS/network location; a placeholder fix is only used when the user explicitly sends before a fix is available. The foreground service requests location updates and needs `ACCESS_FINE_LOCATION`, requested separately from Bluetooth. |

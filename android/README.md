@@ -10,19 +10,27 @@ This is the Android part of [hurui200320/nsg](https://github.com/hurui200320/nsg
 
 The app works and is used regularly. The current version is 1.0.2.
 
-It has been tested on a Nikon Z7 II. In theory it should work with any Z camera that supports SnapBridge smart-device mode over Bluetooth. Only Bluetooth mode is implemented, so Z-mount mirrorless cameras and the last generation of DSLRs with Bluetooth are supported.
+It has been tested on a Nikon Z7 II and a Nikon Z30. In theory it should work with any Z camera that supports SnapBridge smart-device mode over Bluetooth. Only Bluetooth mode is implemented, so Z-mount mirrorless cameras and the last generation of DSLRs with Bluetooth are supported.
 
-Phones tested so far: Huawei Mate 40 Pro and Huawei MatePad Pro 10.8. The minimum Android version is 7.0 (API 24).
+Phones tested so far: Huawei Mate 40 Pro, Huawei MatePad Pro 10.8, and an Android 17 (API 37) device. The minimum Android version is Android 13 (API 33); the app targets Android 17 (API 37).
 
 ## What it does
 
-- Pairs a new camera and lists nearby cameras.
-- Connects to saved cameras, including a default camera at startup.
+- Pairs a new camera with a guided flow and lists nearby cameras.
+- Connects to saved cameras, including a preferred camera at startup, and reconnects when the camera is switched on.
 - Recovers the SnapBridge device identity from an existing pairing, so you can switch between SnapBridge and this app without deleting the pairing record.
-- Injects GPS and network location into the camera.
-- Keeps a foreground service alive in the background and reconnects when the camera comes back.
-- Shows a small log panel so connection and extraction progress are visible.
-- Follows the system language: Chinese on Chinese systems, English otherwise.
+- Injects real GPS and network location into the camera, with a user-selected update cadence (Power saver, Balanced, Realtime).
+- Syncs the phone clock to the camera's `TIME` characteristic on connect (UTC timestamp plus timezone offsets).
+- Keeps a foreground service alive in the background with an adaptive BLE watcher: a short fast scan window after activity, then a low-power scan for standby.
+- Detects a powered-on camera that has gone to sleep (screen off, Bluetooth still advertising) and wakes it over Bluetooth only for a short window after real user activity; half-pressing the shutter or opening the app resumes immediately.
+- Uses a Material 3 Expressive Compose UI with a Home screen (status, location, recent activity, camera details), a Pair flow, Settings, a camera details sheet, light/dark/dynamic colour, and Chinese/English localization.
+- Shows camera model, battery level and serial number when the camera exposes them; tests and Compose previews use mock data.
+
+## Documentation
+
+- [Android 17 pairing and BLE reliability notes](../doc/android17-pairing-notes.md)
+- [Camera standby wake and BLE availability notes](../doc/android-standby-wake.md)
+- [Nikon Z Bluetooth smart-mode protocol](../doc/nikon-z-gps.md)
 
 ## Install
 
@@ -41,29 +49,37 @@ On first launch, grant:
 
 This is the common case.
 
-1. Open the app and tap **Pair new camera**.
-2. Pick the camera from the list.
-3. If the camera already has a SnapBridge pairing record, the app runs the device-ID recovery automatically. The log panel shows the progress.
-4. When it finishes, the app connects and the status becomes **Ready**.
+1. Open the app and tap **Pair a camera**.
+2. Put the camera in pairing mode: **Connect to smart device → Pairing (Bluetooth) → Start pairing**.
+3. Pick the camera from the list.
+4. If the camera already has a SnapBridge pairing record, the app recovers or adopts the device ID automatically. Progress is shown on the Pair screen.
+5. When it finishes, the app connects and the status becomes **Connected**.
 
-After that, use **Connect saved camera** for normal connections. Switching back to SnapBridge does not require deleting anything.
+After that, use **Connect** on Home for normal connections. Switching back to SnapBridge does not require deleting anything.
 
 ### New camera
 
-Tap **Pair new camera**, select the camera, and confirm the system Bluetooth pairing dialog.
+Tap **Pair a camera**, select the camera, and confirm the system Bluetooth pairing dialog.
 
 ## Use
 
-Once the status is **Ready**, the camera LCD shows the GPS indicator or coordinates. Photos taken at that point should contain location data in EXIF.
+Once the status is **Connected**, the camera LCD shows the GPS indicator or coordinates. Photos taken at that point should contain location data in EXIF.
 
-You can leave the app in the background. The foreground service keeps the connection alive and continues sending location updates at a low rate.
+The Home screen shows the connection state, the latest location status, recent activity milestones, and camera facts (model, battery, serial) when available. **Sync clock & location** pushes both immediately; **Camera details** opens the camera info sheet and pairing reset.
 
-## Advanced settings
+You can leave the app in the background. The foreground service keeps the connection alive and continues sending location updates at the cadence chosen in Settings. When the camera is powered on but asleep, Home shows **Camera asleep** and offers **Wake camera**; half-pressing the shutter also wakes it and reconnects automatically.
 
-Open the three-dot menu and choose **Advanced settings**. Most people do not need to change anything here.
+## Settings
 
-- **Camera-side device name**: the controller name shown by the camera. It is generated in the SnapBridge format by default.
-- **Fixed device ID**: the complete 16-hex SnapBridge identity. The app fills it in after a successful extraction.
+Open **Settings** from the Home screen. The important options are:
+
+- **Connection & sync**: **Connect automatically** (reconnect when the camera is switched on) and **Set camera clock** (write the `TIME` characteristic on connect).
+- **Location updates**: **Power saver** (on connect, then every 5 minutes), **Balanced** (about every minute, or when you move), and **Realtime** (every 15 seconds while moving).
+- **Preferred camera**: the camera to use when more than one is saved.
+- **Background**: battery-optimisation exemption status and a shortcut to allow background running.
+- **Permissions**: location and notification access status.
+- **Cameras**: connect now, make automatic / stop connecting automatically, recover controller ID from SnapBridge, connect with a saved controller ID, reset pairing, and forget a camera.
+- **Advanced**: controller name shown to the camera and the controller ID (normally filled in automatically).
 
 ## Known issues
 
@@ -82,6 +98,21 @@ cd android
 ```
 
 The output is `app/build/outputs/apk/release/app-release-unsigned.apk`.
+
+Run the unit tests, lint and debug build with:
+
+```bash
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+```
+
+Compose previews for the main screens live in
+`app/src/main/java/info/skyblond/nsp/ui/Previews.kt`. The end-to-end UI flow tests are in
+`app/src/androidTest/java/info/skyblond/nsp/NikonAppFlowTest.kt` and run on a connected
+device or emulator with `./gradlew :app:connectedDebugAndroidTest`.
+
+The debug build uses the `info.skyblond.nsp.dev` application ID so it can be installed next
+to a release build. Do not run both builds at the same time on the same phone: both
+foreground services scan and reconnect for the same camera.
 
 The release workflow builds, signs, verifies, and uploads a signed `nsg.apk` when a `v*` tag is pushed. The workflow needs these repository secrets:
 
