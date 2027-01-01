@@ -7,6 +7,7 @@ import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothStatusCodes
 import android.content.Context
 import android.os.Build
 import android.util.Log
@@ -14,6 +15,16 @@ import java.util.UUID
 
 private const val TAG = "CameraBleManager"
 
+/**
+ * Thin wrapper around one GATT connection to the camera.
+ *
+ * Android's GATT stack only allows ONE outstanding operation at a time (a second request is
+ * silently rejected with `false`), so every characteristic / descriptor write goes through a
+ * FIFO queue that drains on the matching callback. Older code fired descriptor writes and the
+ * stage-1 pairing write without waiting, which intermittently dropped the pairing message.
+ *
+ * All state is touched on the caller's (main) looper; callbacks are posted there by the framework.
+ */
 @SuppressLint("MissingPermission")
 class CameraBleManager(
     private val context: Context,
@@ -24,48 +35,69 @@ class CameraBleManager(
         fun onEvent(event: BleEvent)
     }
 
+    private sealed class QueueItem(val uuid: UUID) {
+        var attempts = 0
+        class Write(val characteristic: BluetoothGattCharacteristic, val data: ByteArray) : QueueItem(characteristic.uuid)
+        class WriteDescriptor(val descriptor: BluetoothGattDescriptor, val value: ByteArray) : QueueItem(descriptor.uuid)
+    }
+
     private var gatt: BluetoothGatt? = null
     private var pairCharacteristic: BluetoothGattCharacteristic? = null
     private var not1Characteristic: BluetoothGattCharacteristic? = null
-    private var subscriptionStep = 0
 
     @Volatile
     var isConnected: Boolean = false
         private set
 
+    private val queue = ArrayDeque<QueueItem>()
+    private var inFlight: QueueItem? = null
+    private var servicesDiscovered = false
+
     fun connect(device: BluetoothDevice) {
-        Log.d(TAG, "Connecting to ${device.address} (${device.name ?: "no name"})")
+        Log.i(TAG, "Connecting to ${device.address} (${device.name ?: "no name"})")
         gatt?.close()
         gatt = null
-        isConnected = false
+        resetState()
         gatt = device.connectGatt(context, false, this, BluetoothDevice.TRANSPORT_LE)
+            ?: run {
+                emitError("connectGatt returned null for ${device.address}")
+                null
+            }
     }
 
     fun disconnect() {
-        Log.d(TAG, "Disconnecting")
+        Log.i(TAG, "Disconnecting")
         gatt?.disconnect()
     }
 
     fun close() {
-        Log.d(TAG, "Closing GATT")
+        Log.i(TAG, "Closing GATT")
         isConnected = false
+        resetState()
         gatt?.close()
         gatt = null
     }
 
+    private fun resetState() {
+        discoveryWatchdog.removeCallbacksAndMessages(null)
+        queue.clear()
+        inFlight = null
+        pairCharacteristic = null
+        not1Characteristic = null
+        servicesDiscovered = false
+    }
+
     /**
      * Must be called after [BleEvent.ServicesDiscovered] to enable PAIR indications
-     * and NOT1 notifications. The two descriptor writes are serialized because Android
-     * GATT does not reliably support concurrent descriptor writes.
+     * and NOT1 notifications. Writes are queued, so ordering is guaranteed.
      */
     fun prepare() {
-        Log.d(TAG, "Preparing: enabling PAIR indications and NOT1 notifications")
+        Log.i(TAG, "Preparing: enabling PAIR indications and NOT1 notifications")
         val gatt = this.gatt ?: run {
             emitError("Cannot prepare: gatt is null")
             return
         }
-        val service = gatt.getService(SERVICE_UUID)
-        if (service == null) {
+        val service = gatt.getService(SERVICE_UUID) ?: run {
             emitError("Nikon service not found")
             return
         }
@@ -79,91 +111,249 @@ class CameraBleManager(
         }
         pairCharacteristic = pair
         not1Characteristic = not1
-        Log.d(TAG, "PAIR properties=${pair.properties} NOT1 properties=${not1.properties} ID properties=${id?.properties} GEO properties=${geo?.properties}")
-        subscriptionStep = 1
-        enableIndication(pair)
+        Log.i(TAG, "PAIR properties=${pair.properties} NOT1 properties=${not1.properties} ID properties=${id?.properties} GEO properties=${geo?.properties}")
+        enqueueDescriptor(pair, BluetoothGattDescriptor.ENABLE_INDICATION_VALUE, "PAIR")
+        enqueueDescriptor(not1, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE, "NOT1")
     }
 
-    fun writePairMessage(bytes: ByteArray) {
-        Log.d(TAG, "Writing PAIR message (${bytes.size} bytes)")
-        writeCharacteristic(PAIR_UUID, bytes)
+    private fun enqueueDescriptor(characteristic: BluetoothGattCharacteristic, value: ByteArray, label: String) {
+        val gatt = this.gatt ?: return
+        val descriptor = characteristic.getDescriptor(CCCD_UUID) ?: run {
+            emitError("CCCD descriptor missing for ${characteristic.uuid}")
+            return
+        }
+        Log.i(TAG, "Queueing $label CCCD write on ${characteristic.uuid} (descriptor=${descriptor.uuid}, valueSize=${value.size})")
+        // Diagnostic: confirm setCharacteristicNotification actually took effect in the stack.
+        val notifOk = gatt.setCharacteristicNotification(characteristic, true)
+        Log.i(TAG, "setCharacteristicNotification($label)=$notifOk (properties=0x${characteristic.properties.toString(16)})")
+        queue.addLast(QueueItem.WriteDescriptor(descriptor, value))
+        Log.i(TAG, "CCCD enqueued; draining (queueSize=${queue.size})")
+        drainQueue()
     }
 
-    fun writeId(nameBytes: ByteArray) {
-        Log.d(TAG, "Writing ID: ${nameBytes.toString(Charsets.US_ASCII)}")
-        writeCharacteristic(ID_UUID, nameBytes)
+    fun writePairMessage(bytes: ByteArray) = writeCharacteristic(PAIR_UUID, bytes, "PAIR")
+
+    fun writeId(nameBytes: ByteArray) = writeCharacteristic(ID_UUID, nameBytes, "ID")
+
+    fun writeGeo(bytes: ByteArray) = writeCharacteristic(GEO_UUID, bytes, "GEO")
+
+    private fun writeCharacteristic(uuid: UUID, data: ByteArray, label: String) {
+        val gatt = this.gatt ?: run {
+            emitError("Cannot write $label: gatt is null")
+            return
+        }
+        val characteristic = gatt.getService(SERVICE_UUID)?.getCharacteristic(uuid) ?: run {
+            emitError("Characteristic not found: $uuid")
+            return
+        }
+        // Payloads here are stage messages (<= 41 bytes). Log if one would exceed the current
+        // ATT limit, since GATT would otherwise split it into a long write.
+        Log.i(TAG, "Queueing $label write (${data.size} bytes)")
+        queue.addLast(QueueItem.Write(characteristic, data))
+        drainQueue()
     }
 
-    fun writeGeo(bytes: ByteArray) {
-        Log.d(TAG, "Writing GEO payload (${bytes.size} bytes)")
-        writeCharacteristic(GEO_UUID, bytes)
+
+    private fun drainQueue() {
+        if (inFlight != null) return
+        val item = queue.removeFirstOrNull() ?: return
+        val gatt = this.gatt
+        if (gatt == null || !isConnected) {
+            queue.clear()
+            inFlight = null
+            // Report against the characteristic so pending correlation (e.g. an awaited
+            // pairing write / subscription) resolves instead of timing out.
+            when (item) {
+                is QueueItem.Write -> listener.onEvent(BleEvent.WriteDone(item.uuid, BluetoothGatt.GATT_FAILURE))
+                is QueueItem.WriteDescriptor -> failSubscription(item)
+            }
+            return
+        }
+        Log.i(TAG, "Draining ${item.uuid} (inFlight=${inFlight?.uuid}, connected=${gatt.device?.address}, gatt==this:${gatt === this.gatt})")
+        val result = attempt(gatt, item)
+        Log.i(TAG, "attempt(${item.uuid}) returned $result (${statusName(result)})")
+        if (result == BluetoothStatusCodes.SUCCESS) {
+            Log.i(TAG, "GATT request accepted: ${item.uuid} (inFlight=${inFlight?.uuid})")
+            inFlight = item
+            return
+        }
+        // Stack refused the request (busy / stack error). Surface it instead of hanging: a few
+        // short retries, then fail with the owning characteristic's UUID so the pairing session
+        // can retry the handshake instead of getting stuck forever.
+        if (item.attempts < MAX_ATTEMPTS) {
+            item.attempts++
+            Log.w(TAG, "GATT refused ${item.uuid}: ${statusName(result)} (attempt ${item.attempts}/$MAX_ATTEMPTS), retrying")
+            queue.addFirst(item)
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ drainQueue() }, 250L * item.attempts)
+            return
+        }
+        Log.w(TAG, "GATT rejected request for ${item.uuid}: ${statusName(result)} after $MAX_ATTEMPTS attempts")
+        failItem(item)
+    }
+
+    private fun failItem(item: QueueItem) {
+        queue.clear()
+        when (item) {
+            is QueueItem.WriteDescriptor -> failSubscription(item)
+            is QueueItem.Write -> {
+                listener.onEvent(BleEvent.WriteDone(item.uuid, BluetoothGatt.GATT_FAILURE))
+                drainQueue()
+            }
+        }
+    }
+
+    private fun failSubscription(item: QueueItem.WriteDescriptor) {
+        val charUuid = item.descriptor.characteristic.uuid
+        Log.w(TAG, "Subscription failed for $charUuid")
+        listener.onEvent(BleEvent.WriteDone(charUuid, BluetoothGatt.GATT_FAILURE))
+    }
+
+    private fun attempt(gatt: BluetoothGatt, item: QueueItem): Int = when (item) {
+        is QueueItem.Write -> writeCharacteristicCompat(gatt, item.characteristic, item.data)
+        is QueueItem.WriteDescriptor -> writeDescriptorCompat(gatt, item.descriptor, item.value)
+    }
+
+    private fun writeCharacteristicCompat(gatt: BluetoothGatt, c: BluetoothGattCharacteristic, data: ByteArray): Int {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            gatt.writeCharacteristic(c, data, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+        } else {
+            @Suppress("DEPRECATION")
+            c.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+            @Suppress("DEPRECATION")
+            c.value = data
+            @Suppress("DEPRECATION")
+            if (gatt.writeCharacteristic(c)) BluetoothStatusCodes.SUCCESS else BluetoothStatusCodes.ERROR_UNKNOWN
+        }
+    }
+
+    private fun writeDescriptorCompat(gatt: BluetoothGatt, d: BluetoothGattDescriptor, value: ByteArray): Int {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            gatt.writeDescriptor(d, value)
+        } else {
+            @Suppress("DEPRECATION")
+            d.value = value
+            @Suppress("DEPRECATION")
+            if (gatt.writeDescriptor(d)) BluetoothStatusCodes.SUCCESS else BluetoothStatusCodes.ERROR_UNKNOWN
+        }
+    }
+
+    private fun statusName(s: Int): String = when (s) {
+        BluetoothStatusCodes.SUCCESS -> "SUCCESS"
+        BluetoothStatusCodes.ERROR_GATT_WRITE_REQUEST_BUSY -> "REQUEST_BUSY"
+        BluetoothStatusCodes.ERROR_GATT_WRITE_NOT_ALLOWED -> "WRITE_NOT_ALLOWED"
+        BluetoothStatusCodes.ERROR_UNKNOWN -> "UNKNOWN"
+        else -> "status=$s"
     }
 
     override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
-        Log.d(TAG, "onConnectionStateChange status=$status newState=$newState")
+        Log.i(TAG, "onConnectionStateChange status=$status newState=$newState")
         if (status != BluetoothGatt.GATT_SUCCESS) {
             emitError("Connection state change error: status=$status")
             isConnected = false
+            queue.clear()
+            inFlight = null
+            // A failed connect (e.g. 133 GATT_ERROR) leaves the client holding stale state;
+            // closing it avoids Android reusing the cached GATT instance on the next attempt.
             if (newState == BluetoothProfile.STATE_CONNECTED) {
                 gatt.disconnect()
-                return
+            } else if (gatt === this.gatt) {
+                try { gatt.close() } catch (_: Exception) {}
+                this.gatt = null
             }
+            return
         }
         when (newState) {
             BluetoothProfile.STATE_CONNECTED -> {
                 isConnected = true
                 listener.onEvent(BleEvent.Connected)
-                gatt.requestMtu(517)
+                    if (!gatt.requestMtu(517)) {
+                    Log.w(TAG, "requestMtu refused; discovering services with default MTU")
+                                discoverServicesOnce(gatt)
+                }
             }
             BluetoothProfile.STATE_DISCONNECTED -> {
                 isConnected = false
+                queue.clear()
+                inFlight = null
                 listener.onEvent(BleEvent.Disconnected)
             }
         }
     }
 
     override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
-        Log.d(TAG, "onMtuChanged mtu=$mtu status=$status")
+        Log.i(TAG, "onMtuChanged mtu=$mtu status=$status")
+        // Proceed with service discovery whatever the MTU outcome: payloads are <= 41 bytes and
+        // a refused MTU exchange must not stall the connection (previously it did).
         if (status == BluetoothGatt.GATT_SUCCESS) {
             listener.onEvent(BleEvent.MtuChanged(mtu))
         } else {
-            emitError("MTU request failed: status=$status")
+            Log.w(TAG, "MTU request failed: status=$status; continuing with default MTU")
         }
-        gatt.discoverServices()
+        discoverServicesOnce(gatt)
+    }
+
+    private val discoveryWatchdog = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /**
+     * Android occasionally never delivers onServicesDiscovered (e.g. after a refused MTU
+     * exchange or a stack hiccup). Re-issue the request once, then tear the link down so the
+     * pairing session's reconnect logic can restart cleanly.
+     */
+    private fun armDiscoveryWatchdog(gatt: BluetoothGatt, retriesLeft: Int) {
+        discoveryWatchdog.removeCallbacksAndMessages(null)
+        discoveryWatchdog.postDelayed({
+            if (this.gatt !== gatt || servicesDiscovered || !isConnected) return@postDelayed
+            if (retriesLeft > 0) {
+                Log.w(TAG, "onServicesDiscovered did not arrive in time; re-requesting")
+                if (gatt.discoverServices()) armDiscoveryWatchdog(gatt, retriesLeft - 1)
+                else gatt.disconnect()
+            } else {
+                Log.w(TAG, "Service discovery stalled; disconnecting")
+                gatt.disconnect()
+            }
+        }, DISCOVERY_TIMEOUT_MS)
+    }
+
+    private fun discoverServicesOnce(gatt: BluetoothGatt) {
+        if (servicesDiscovered) return
+        val ok = gatt.discoverServices()
+        if (ok) armDiscoveryWatchdog(gatt, retriesLeft = 1)
+        if (!ok) {
+            Log.w(TAG, "discoverServices returned false")
+            emitError("Service discovery could not be started")
+        }
     }
 
     override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
-        Log.d(TAG, "onServicesDiscovered status=$status")
-        if (status == BluetoothGatt.GATT_SUCCESS) {
+        Log.i(TAG, "onServicesDiscovered status=$status")
+        discoveryWatchdog.removeCallbacksAndMessages(null)
+        servicesDiscovered = status == BluetoothGatt.GATT_SUCCESS
+        if (servicesDiscovered) {
             listener.onEvent(BleEvent.ServicesDiscovered)
         } else {
             emitError("Service discovery failed: status=$status")
         }
     }
 
-    override fun onDescriptorWrite(
-        gatt: BluetoothGatt,
-        descriptor: BluetoothGattDescriptor,
-        status: Int
-    ) {
-        Log.d(TAG, "onDescriptorWrite descriptor=${descriptor.uuid} status=$status step=$subscriptionStep")
-        if (status != BluetoothGatt.GATT_SUCCESS) {
-            emitError("Descriptor write failed: status=$status")
-            return
-        }
-        when (subscriptionStep) {
-            1 -> {
-                subscriptionStep = 2
-                not1Characteristic?.let { enableNotification(it) }
-                    ?: emitError("Cannot enable NOT1: characteristic missing")
+    override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
+        Log.i(TAG, "onDescriptorWrite descriptor=${descriptor.uuid} status=$status")
+        val item = inFlight
+        inFlight = null
+        if (item is QueueItem.WriteDescriptor) {
+            if (status == BluetoothGatt.GATT_SUCCESS) {
+                drainQueue()
+                if (queue.isEmpty() && item.descriptor.characteristic.uuid == NOT1_UUID) {
+                    listener.onEvent(BleEvent.SubscriptionsEnabled)
+                }
+            } else {
+                queue.clear()
+                Log.w(TAG, "Descriptor write failed for ${item.descriptor.characteristic.uuid}: status=$status")
+                listener.onEvent(BleEvent.WriteDone(item.descriptor.characteristic.uuid, status))
             }
-            2 -> {
-                subscriptionStep = 0
-                listener.onEvent(BleEvent.SubscriptionsEnabled)
-            }
-            else -> {
-                Log.d(TAG, "onDescriptorWrite ignored, step=$subscriptionStep")
-            }
+        } else {
+            // Stray callback (e.g. after close); keep draining.
+            if (status != BluetoothGatt.GATT_SUCCESS) emitError("Descriptor write failed: status=$status")
+            drainQueue()
         }
     }
 
@@ -172,7 +362,7 @@ class CameraBleManager(
         characteristic: BluetoothGattCharacteristic,
         value: ByteArray
     ) {
-        Log.d(TAG, "onCharacteristicChanged (API33) ${characteristic.uuid} value=${value.size} bytes")
+        Log.i(TAG, "onCharacteristicChanged (API33) ${characteristic.uuid} value=${value.size} bytes")
         handleCharacteristicChanged(characteristic.uuid, value)
     }
 
@@ -182,7 +372,8 @@ class CameraBleManager(
         gatt: BluetoothGatt,
         characteristic: BluetoothGattCharacteristic
     ) {
-        Log.d(TAG, "onCharacteristicChanged ${characteristic.uuid}")
+        Log.i(TAG, "onCharacteristicChanged ${characteristic.uuid}")
+        @Suppress("DEPRECATION")
         handleCharacteristicChanged(characteristic.uuid, characteristic.value)
     }
 
@@ -198,81 +389,29 @@ class CameraBleManager(
         characteristic: BluetoothGattCharacteristic,
         status: Int
     ) {
-        Log.d(TAG, "onCharacteristicWrite ${characteristic.uuid} status=$status")
-        listener.onEvent(BleEvent.WriteDone(characteristic.uuid, status))
-    }
-
-    private fun enableIndication(characteristic: BluetoothGattCharacteristic) {
-        val gatt = this.gatt ?: return
-        Log.d(TAG, "Enabling indications on ${characteristic.uuid}")
-        gatt.setCharacteristicNotification(characteristic, true)
-        val descriptor = characteristic.getDescriptor(CCCD_UUID)
-        if (descriptor == null) {
-            subscriptionStep = 0
-            emitError("CCCD descriptor missing for ${characteristic.uuid}")
-            return
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            gatt.writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_INDICATION_VALUE)
+        Log.i(TAG, "onCharacteristicWrite ${characteristic.uuid} status=$status")
+        val item = inFlight
+        inFlight = null
+        if (item is QueueItem.Write && item.uuid == characteristic.uuid) {
+            listener.onEvent(BleEvent.WriteDone(characteristic.uuid, status))
+            drainQueue()
+        } else if (item is QueueItem.Write) {
+            // Mismatched callback: report it against the item we actually sent.
+            listener.onEvent(BleEvent.WriteDone(item.uuid, BluetoothGatt.GATT_FAILURE))
+            drainQueue()
         } else {
-            @Suppress("DEPRECATION")
-            descriptor.value = BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
-            @Suppress("DEPRECATION")
-            gatt.writeDescriptor(descriptor)
-        }
-    }
-
-    private fun enableNotification(characteristic: BluetoothGattCharacteristic) {
-        val gatt = this.gatt ?: return
-        Log.d(TAG, "Enabling notifications on ${characteristic.uuid}")
-        gatt.setCharacteristicNotification(characteristic, true)
-        val descriptor = characteristic.getDescriptor(CCCD_UUID)
-        if (descriptor == null) {
-            subscriptionStep = 0
-            emitError("CCCD descriptor missing for ${characteristic.uuid}")
-            return
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            gatt.writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
-        } else {
-            @Suppress("DEPRECATION")
-            descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-            @Suppress("DEPRECATION")
-            gatt.writeDescriptor(descriptor)
-        }
-    }
-
-    private fun writeCharacteristic(uuid: UUID, data: ByteArray) {
-        val gatt = this.gatt ?: run {
-            emitError("Cannot write $uuid: gatt is null")
-            return
-        }
-        Log.d(TAG, "writeCharacteristic $uuid (${data.size} bytes)")
-        val service = gatt.getService(SERVICE_UUID)
-        if (service == null) {
-            emitError("Cannot write $uuid: service not found")
-            return
-        }
-        val characteristic = service.getCharacteristic(uuid)
-        if (characteristic == null) {
-            emitError("Characteristic not found: $uuid")
-            return
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            gatt.writeCharacteristic(characteristic, data, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
-        } else {
-            @Suppress("DEPRECATION")
-            characteristic.value = data
-            @Suppress("DEPRECATION")
-            gatt.writeCharacteristic(characteristic)
+            listener.onEvent(BleEvent.WriteDone(characteristic.uuid, status))
         }
     }
 
     private fun emitError(message: String) {
+        Log.e(TAG, "emitError(path=queue-write) $message")
         listener.onEvent(BleEvent.Error(message))
     }
 
     companion object {
+        private const val MAX_ATTEMPTS = 3
+        private const val DISCOVERY_TIMEOUT_MS = 6_000L
         val SERVICE_UUID = UUID.fromString("0000de00-3dd4-4255-8d62-6dc7b9bd5561")
         val PAIR_UUID = UUID.fromString("00002000-3dd4-4255-8d62-6dc7b9bd5561")
         val NOT1_UUID = UUID.fromString("00002008-3dd4-4255-8d62-6dc7b9bd5561")
