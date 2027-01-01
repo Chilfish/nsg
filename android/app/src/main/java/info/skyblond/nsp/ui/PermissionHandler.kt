@@ -48,6 +48,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import info.skyblond.nsp.R
+import info.skyblond.nsp.service.LocationPermission
 
 object RequiredPermissions {
 
@@ -85,11 +86,17 @@ object RequiredPermissions {
         }
     }
 
-    fun locationGranted(context: Context): Boolean {
+    fun locationPermission(context: Context): LocationPermission {
         val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
         val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION)
-        return fine == PackageManager.PERMISSION_GRANTED || coarse == PackageManager.PERMISSION_GRANTED
+        return LocationPermission.fromGrants(
+            fineGranted = fine == PackageManager.PERMISSION_GRANTED,
+            coarseGranted = coarse == PackageManager.PERMISSION_GRANTED
+        )
     }
+
+    fun locationGranted(context: Context): Boolean =
+        locationPermission(context) != LocationPermission.Denied
 
     fun notificationsGranted(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
@@ -104,6 +111,15 @@ fun openAppSettings(context: Context) {
         Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
         Uri.parse("package:${context.packageName}")
     )
+    try {
+        context.startActivity(intent)
+    } catch (_: Exception) {
+    }
+}
+
+/** Opens the system Location Services page so the user can turn location on. */
+fun openLocationSettings(context: Context) {
+    val intent = Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
     try {
         context.startActivity(intent)
     } catch (_: Exception) {

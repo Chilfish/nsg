@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -65,6 +66,7 @@ import info.skyblond.nsp.service.ActivityEvent
 import info.skyblond.nsp.service.ActivityKind
 import info.skyblond.nsp.service.ConnectionState
 import info.skyblond.nsp.service.LocationQuality
+import info.skyblond.nsp.service.LocationStatus
 import info.skyblond.nsp.service.LocationTransferState
 import info.skyblond.nsp.ui.theme.Motion
 import java.time.Instant
@@ -422,11 +424,10 @@ private fun HeroDetail(
         }
         state.isConnected -> {
             val gps = uiState.gpsState
-            val locationTitle = when {
-                !gps.enabled -> stringResource(R.string.home_location_off)
-                gps.hasFix -> stringResource(R.string.home_location_sharing)
-                else -> stringResource(R.string.home_location_locating)
-            }
+            val context = LocalContext.current
+            val locationTitle = locationStatusTitle(gps.status)
+            val statusDetail = locationStatusDetail(gps.status, gps.manualSendRejection)
+            val settingsTarget = locationStatusSettingsTarget(gps.status)
             Row(
                 modifier = Modifier.padding(top = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -459,12 +460,26 @@ private fun HeroDetail(
                         style = MaterialTheme.typography.bodySmall,
                         color = muted
                     )
-                    gps.manualSendRejection?.let { rejection ->
+                    statusDetail?.let { detail ->
                         Text(
-                            text = manualSendRejectionText(rejection),
+                            text = detail.message,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
+                            color = if (detail.isError) MaterialTheme.colorScheme.error else muted
                         )
+                    }
+                    if (settingsTarget != null) {
+                        TextButton(
+                            onClick = {
+                                when (settingsTarget) {
+                                    LocationSettingsTarget.AppSettings -> openAppSettings(context)
+                                    LocationSettingsTarget.LocationServices -> openLocationSettings(context)
+                                }
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            colors = ButtonDefaults.textButtonColors(contentColor = contentColor)
+                        ) {
+                            Text(stringResource(R.string.permission_open_settings))
+                        }
                     }
                     when (val transfer = gps.transferState) {
                         is LocationTransferState.Sending -> Row(
@@ -509,6 +524,82 @@ private fun HeroDetail(
             )
         }
     }
+}
+
+private data class LocationStatusDetail(val message: String, val isError: Boolean)
+
+private enum class LocationSettingsTarget { AppSettings, LocationServices }
+
+@Composable
+private fun locationStatusTitle(status: LocationStatus): String = when (status) {
+    LocationStatus.Off -> stringResource(R.string.home_location_off)
+    LocationStatus.Waiting -> stringResource(R.string.home_location_locating)
+    LocationStatus.ServicesDisabled -> stringResource(R.string.home_location_services_disabled)
+    LocationStatus.AuthorizationDenied -> stringResource(R.string.home_location_access_denied)
+    LocationStatus.RequestingAuthorization -> stringResource(R.string.home_location_access_needed)
+    LocationStatus.AccuracyLimited -> stringResource(R.string.home_location_approximate)
+    LocationStatus.Ready -> stringResource(R.string.home_location_sharing)
+    is LocationStatus.Rejected -> stringResource(R.string.home_location_waiting_fix)
+    is LocationStatus.Failed -> stringResource(R.string.home_location_unavailable)
+}
+
+@Composable
+private fun locationStatusDetail(
+    status: LocationStatus,
+    manualRejection: LocationQuality.Rejection?
+): LocationStatusDetail? {
+    val manualMessage = when (status) {
+        LocationStatus.Off, LocationStatus.Waiting, LocationStatus.Ready ->
+            manualRejection?.let { manualSendRejectionText(it) }
+        else -> null
+    }
+    if (manualMessage != null) return LocationStatusDetail(manualMessage, isError = true)
+    return when (status) {
+        LocationStatus.Off, LocationStatus.Ready -> null
+        LocationStatus.Waiting -> LocationStatusDetail(
+            message = stringResource(R.string.location_hint_waiting),
+            isError = false
+        )
+        LocationStatus.ServicesDisabled -> LocationStatusDetail(
+            message = stringResource(R.string.location_hint_services_disabled),
+            isError = true
+        )
+        LocationStatus.AuthorizationDenied -> LocationStatusDetail(
+            message = stringResource(R.string.location_hint_authorization_denied),
+            isError = true
+        )
+        LocationStatus.RequestingAuthorization -> LocationStatusDetail(
+            message = stringResource(R.string.location_hint_requesting_authorization),
+            isError = false
+        )
+        LocationStatus.AccuracyLimited -> LocationStatusDetail(
+            message = stringResource(R.string.location_hint_accuracy_limited),
+            isError = true
+        )
+        is LocationStatus.Rejected -> LocationStatusDetail(
+            message = locationRejectionMessage(status.reason),
+            isError = true
+        )
+        is LocationStatus.Failed -> LocationStatusDetail(
+            message = stringResource(R.string.location_status_failed, status.message),
+            isError = true
+        )
+    }
+}
+
+private fun locationStatusSettingsTarget(status: LocationStatus): LocationSettingsTarget? = when (status) {
+    LocationStatus.ServicesDisabled -> LocationSettingsTarget.LocationServices
+    LocationStatus.AuthorizationDenied, LocationStatus.AccuracyLimited -> LocationSettingsTarget.AppSettings
+    else -> null
+}
+
+@Composable
+private fun locationRejectionMessage(rejection: LocationQuality.Rejection): String = when (rejection) {
+    LocationQuality.Rejection.NoFix -> stringResource(R.string.location_rejection_no_fix)
+    LocationQuality.Rejection.InvalidCoordinates -> stringResource(R.string.location_rejection_invalid)
+    LocationQuality.Rejection.Stale -> stringResource(R.string.location_rejection_stale)
+    LocationQuality.Rejection.AccuracyTooLow ->
+        stringResource(R.string.location_rejection_accuracy, LocationQuality.MAX_ACCURACY_METERS.toInt())
 }
 
 @Composable

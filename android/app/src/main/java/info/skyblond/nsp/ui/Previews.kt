@@ -10,6 +10,8 @@ import info.skyblond.nsp.service.ActivityEvent
 import info.skyblond.nsp.service.ActivityKind
 import info.skyblond.nsp.service.ConnectionState
 import info.skyblond.nsp.service.GpsState
+import info.skyblond.nsp.service.LocationQuality
+import info.skyblond.nsp.service.LocationStatus
 import info.skyblond.nsp.ui.theme.NikonSmartGPSTheme
 
 private val previewCamera = PairedCamera(
@@ -24,8 +26,7 @@ private val previewCamera = PairedCamera(
 )
 
 private val previewGps = GpsState(
-    enabled = true,
-    hasFix = true,
+    status = LocationStatus.Ready,
     latitude = 12.3456,
     longitude = 123.4567,
     accuracyMeters = 8f,
@@ -97,6 +98,30 @@ private fun PreviewHomeReconnecting() {
 @Composable
 private fun PreviewHomeConnected() {
     PreviewApp(previewState(connectionState = ConnectionState.Ready, gps = previewGps))
+}
+
+@PreviewLightDark
+@Preview(name = "Home – approximate location", showSystemUi = true)
+@Composable
+private fun PreviewHomeApproximate() {
+    PreviewApp(
+        previewState(
+            connectionState = ConnectionState.Ready,
+            gps = previewGps.copy(status = LocationStatus.AccuracyLimited)
+        )
+    )
+}
+
+@PreviewLightDark
+@Preview(name = "Home – rejected fix", showSystemUi = true)
+@Composable
+private fun PreviewHomeRejected() {
+    PreviewApp(
+        previewState(
+            connectionState = ConnectionState.Ready,
+            gps = previewGps.copy(status = LocationStatus.Rejected(LocationQuality.Rejection.Stale))
+        )
+    )
 }
 
 @PreviewLightDark

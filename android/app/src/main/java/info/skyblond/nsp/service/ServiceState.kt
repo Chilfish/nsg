@@ -80,8 +80,8 @@ data class ActivityEvent(
 )
 
 data class GpsState(
-    val enabled: Boolean = false,
-    val hasFix: Boolean = false,
+    /** Current location acquisition and authorization status for the UI. */
+    val status: LocationStatus = LocationStatus.Off,
     val latitude: Double? = null,
     val longitude: Double? = null,
     val accuracyMeters: Float? = null,

@@ -71,6 +71,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
     private var locationManager: LocationManager? = null
     private var lastLocation: Location? = null
     private val geoTransfer = LocationSendStateMachine()
+    private val locationStatusMachine = LocationStatusMachine()
     private var pendingMilestone = false
     private var pairingInProgress = false
     private var userStopped = false
@@ -405,6 +406,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
      * was opened; the user can tap "Wake camera" explicitly.
      */
     fun onAppForeground() {
+        refreshLocationEnvironment()
         if (userStopped || pairingInProgress || !settingsRepository.autoConnectEnabled()) return
         if (settingsRepository.loadSavedCameras().isEmpty()) {
             startRecoveryIfNeeded()
@@ -732,14 +734,14 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         lastLocation = location
         val now = System.currentTimeMillis()
         val rejection = LocationQuality.rejection(location.toQualityFix(), now)
+        locationStatusMachine.onFixEvaluated(rejection)
         _gpsState.update {
             it.copy(
-                hasFix = true,
                 latitude = location.latitude,
                 longitude = location.longitude,
                 accuracyMeters = location.accuracy,
                 lastFixTime = now,
-                enabled = true,
+                status = locationStatusMachine.status,
                 // Only refresh an existing refusal; automatic fixes do not show errors on their own.
                 manualSendRejection = if (it.manualSendRejection == null) null else rejection
             )
@@ -822,7 +824,13 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
     )
 
     private fun refuseManualSend(rejection: LocationQuality.Rejection) {
-        _gpsState.update { it.copy(manualSendRejection = rejection) }
+        locationStatusMachine.onFixEvaluated(rejection)
+        _gpsState.update {
+            it.copy(
+                manualSendRejection = rejection,
+                status = locationStatusMachine.status
+            )
+        }
         val message = when (rejection) {
             LocationQuality.Rejection.NoFix, LocationQuality.Rejection.InvalidCoordinates ->
                 getString(R.string.gps_send_refused_no_fix)
@@ -840,6 +848,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
                 lastSentTime = geoTransfer.lastSentTime,
                 transferState = geoTransfer.transferState,
                 sentCount = geoTransfer.sentCount,
+                status = locationStatusMachine.status,
                 manualSendRejection = if (clearManualRejection) null else it.manualSendRejection
             )
         }
@@ -864,12 +873,36 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
     @SuppressLint("MissingPermission")
     private fun startLocationUpdates(sendCached: Boolean = true) {
         stopLocationUpdates()
-        val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
+        val permission = currentLocationPermission()
+        val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        if (lm == null) {
+            locationStatusMachine.start(permission, servicesEnabled = false)
+            locationStatusMachine.fail(getString(R.string.log_no_location_source))
+            publishGpsState()
+            logEvent(getString(R.string.log_no_location_source))
+            return
+        }
         locationManager = lm
-        val hasGps = lm.getProvider(LocationManager.GPS_PROVIDER) != null
-        val hasNetwork = lm.getProvider(LocationManager.NETWORK_PROVIDER) != null
-        if (!hasGps && !hasNetwork) {
-            _gpsState.update { it.copy(enabled = false) }
+        val servicesEnabled = lm.isLocationEnabled
+        locationStatusMachine.start(permission, servicesEnabled)
+        if (permission == LocationPermission.Denied) {
+            publishGpsState()
+            logEvent(getString(R.string.log_missing_location_permission))
+            return
+        }
+        if (!servicesEnabled) {
+            publishGpsState()
+            logEvent(getString(R.string.log_location_services_disabled))
+            return
+        }
+        val providers = selectLocationProviders(
+            permission = permission,
+            hasGpsProvider = lm.getProvider(LocationManager.GPS_PROVIDER) != null,
+            hasNetworkProvider = lm.getProvider(LocationManager.NETWORK_PROVIDER) != null
+        )
+        if (providers.isEmpty) {
+            locationStatusMachine.fail(getString(R.string.log_no_location_source))
+            publishGpsState()
             logEvent(getString(R.string.log_no_location_source))
             return
         }
@@ -877,16 +910,26 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         val mode = settingsRepository.locationRefreshMode()
         val gpsInterval = mode.gpsIntervalMs
         val networkInterval = maxOf(mode.gpsIntervalMs, 15_000L)
-        _gpsState.update { it.copy(enabled = true) }
+        publishGpsState()
         try {
             lastLocation = listOf(
                 lastLocation,
-                if (hasNetwork) lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) else null,
-                if (hasGps) lm.getLastKnownLocation(LocationManager.GPS_PROVIDER) else null
+                if (providers.requestNetwork) {
+                    lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+                } else null,
+                if (providers.requestGps) {
+                    lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+                } else null
             )
                 .filterNotNull()
                 .filter { System.currentTimeMillis() - it.time < CACHED_LOCATION_TTL_MS }
                 .minByOrNull { it.accuracy }
+            lastLocation?.let { cached ->
+                locationStatusMachine.onFixEvaluated(
+                    LocationQuality.rejection(cached.toQualityFix(), System.currentTimeMillis())
+                )
+                publishGpsState()
+            }
             if (sendCached) lastLocation?.let(::sendGeo)
 
             val executor = ContextCompat.getMainExecutor(this)
@@ -894,34 +937,33 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
             val legacyRequest: (String, Long, Float, LocationListener) -> Unit = { provider, interval, dist, listener ->
                 lm.requestLocationUpdates(provider, interval, dist, listener, Looper.getMainLooper())
             }
-            if (hasGps) {
+            val requestProvider: (String, Long, Float) -> Unit = { provider, interval, dist ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    lm.requestLocationUpdates(
-                        LocationManager.GPS_PROVIDER,
-                        gpsInterval,
-                        mode.gpsMinDistanceM,
-                        executor,
-                        locationListener
-                    )
+                    lm.requestLocationUpdates(provider, interval, dist, executor, locationListener)
                 } else {
-                    legacyRequest(LocationManager.GPS_PROVIDER, gpsInterval, mode.gpsMinDistanceM, locationListener)
+                    legacyRequest(provider, interval, dist, locationListener)
                 }
             }
-            if (hasNetwork) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    lm.requestLocationUpdates(
-                        LocationManager.NETWORK_PROVIDER,
-                        networkInterval,
-                        mode.gpsMinDistanceM,
-                        executor,
-                        locationListener
-                    )
-                } else {
-                    legacyRequest(LocationManager.NETWORK_PROVIDER, networkInterval, mode.gpsMinDistanceM, locationListener)
+            if (providers.requestGps) {
+                try {
+                    requestProvider(LocationManager.GPS_PROVIDER, gpsInterval, mode.gpsMinDistanceM)
+                } catch (e: SecurityException) {
+                    logEvent(getString(R.string.log_missing_location_permission))
+                }
+            }
+            if (providers.requestNetwork) {
+                try {
+                    requestProvider(LocationManager.NETWORK_PROVIDER, networkInterval, mode.gpsMinDistanceM)
+                } catch (e: SecurityException) {
+                    locationStatusMachine.updateEnvironment(currentLocationPermission(), servicesEnabled)
+                    publishGpsState()
+                    logEvent(getString(R.string.log_missing_location_permission))
                 }
             }
             logEvent(getString(R.string.log_location_tracking_enabled))
         } catch (e: SecurityException) {
+            locationStatusMachine.updateEnvironment(currentLocationPermission(), servicesEnabled)
+            publishGpsState()
             logEvent(getString(R.string.log_missing_location_permission))
         }
     }
@@ -932,7 +974,8 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         } catch (_: Exception) {
         }
         locationManager = null
-        _gpsState.update { it.copy(enabled = false) }
+        locationStatusMachine.stop()
+        publishGpsState()
     }
 
     private fun startKeepAlive() {
@@ -957,6 +1000,23 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
     private fun stopKeepAlive() {
         keepAliveJob?.cancel()
         keepAliveJob = null
+    }
+
+    /** Permission or system location settings may have changed while the app was in the background. */
+    private fun refreshLocationEnvironment() {
+        if (locationManager == null) return
+        val previous = locationStatusMachine.status
+        val servicesEnabled = (getSystemService(Context.LOCATION_SERVICE) as? LocationManager)
+            ?.isLocationEnabled == true
+        locationStatusMachine.updateEnvironment(currentLocationPermission(), servicesEnabled)
+        publishGpsState()
+        val blocked = previous == LocationStatus.ServicesDisabled ||
+            previous == LocationStatus.AuthorizationDenied
+        val nowBlocked = locationStatusMachine.status == LocationStatus.ServicesDisabled ||
+            locationStatusMachine.status == LocationStatus.AuthorizationDenied
+        if (blocked && !nowBlocked) {
+            startLocationUpdates(sendCached = false)
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -1030,12 +1090,16 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         }
     }
 
-    private fun hasLocationPermission(): Boolean {
-        val fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
-        val coarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
-        return fine == PackageManager.PERMISSION_GRANTED ||
-            coarse == PackageManager.PERMISSION_GRANTED
+    private fun currentLocationPermission(): LocationPermission {
+        val fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        val coarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        return LocationPermission.fromGrants(fine, coarse)
     }
+
+    private fun hasLocationPermission(): Boolean =
+        currentLocationPermission() != LocationPermission.Denied
 
     // -------------------------------------------------------------------------
     // Helpers

@@ -87,6 +87,7 @@ import info.skyblond.nsp.data.LocationRefreshMode
 import info.skyblond.nsp.data.PairedCamera
 import info.skyblond.nsp.data.PairingDataSelection
 import info.skyblond.nsp.service.ConnectionState
+import info.skyblond.nsp.service.LocationPermission
 import info.skyblond.nsp.ui.theme.Motion
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -110,14 +111,15 @@ fun SettingsScreen(
     onFixedDeviceIdChange: (String) -> Unit,
     onAllowBackground: () -> Unit,
     onOpenDetails: (PairedCamera) -> Unit,
-    onOpenAbout: () -> Unit = {}
+    onOpenAbout: () -> Unit = {},
+    permissionStatus: PermissionStatus? = null
 ) {
     val context = LocalContext.current
     var pendingForget by remember { mutableStateOf<PairedCamera?>(null) }
     var showPairingDataDialog by remember { mutableStateOf(false) }
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
     var activityExpanded by rememberSaveable { mutableStateOf(false) }
-    val permissions = rememberPermissionStatus()
+    val permissions = permissionStatus ?: rememberPermissionStatus()
 
     Scaffold { padding ->
         ScreenColumn(
@@ -228,11 +230,17 @@ fun SettingsScreen(
                 }
                 SettingStatusRow(
                     title = stringResource(R.string.settings_location_title),
+                    body = if (permissions.location == LocationPermission.CoarseOnly) {
+                        stringResource(R.string.settings_location_approximate_body)
+                    } else null,
                     status = stringResource(
-                        if (permissions.location) R.string.settings_location_granted
-                        else R.string.settings_location_denied
+                        when (permissions.location) {
+                            LocationPermission.Precise -> R.string.settings_location_granted
+                            LocationPermission.CoarseOnly -> R.string.settings_location_approximate
+                            LocationPermission.Denied -> R.string.settings_location_denied
+                        }
                     ),
-                    ok = permissions.location,
+                    ok = permissions.location == LocationPermission.Precise,
                     onClick = { openAppSettings(context) }
                 ) {
                     Icon(Icons.Filled.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1014,7 +1022,7 @@ private fun SettingStatusRow(
     }
 }
 
-data class PermissionStatus(val location: Boolean, val notifications: Boolean)
+data class PermissionStatus(val location: LocationPermission, val notifications: Boolean)
 
 @Composable
 fun rememberPermissionStatus(): PermissionStatus {
@@ -1036,6 +1044,6 @@ fun rememberPermissionStatus(): PermissionStatus {
 }
 
 private fun readPermissionStatus(context: Context): PermissionStatus = PermissionStatus(
-    location = RequiredPermissions.locationGranted(context),
+    location = RequiredPermissions.locationPermission(context),
     notifications = RequiredPermissions.notificationsGranted(context)
 )
