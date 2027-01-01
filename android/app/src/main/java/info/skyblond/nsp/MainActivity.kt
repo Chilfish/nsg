@@ -89,7 +89,10 @@ private fun ConnectedApp(viewModel: MainViewModel) {
         try {
             context.startActivity(intent)
         } catch (_: Exception) {
-            context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            try {
+                context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            } catch (_: Exception) {
+            }
         }
     }
 

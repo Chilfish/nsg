@@ -324,7 +324,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun onUpdateScreenResumed() = updateCenter.refreshDownloadState()
 
     private fun ensureServiceStarted() {
-        if (startedService) return
         val context = getApplication<Application>()
         ContextCompat.startForegroundService(
             context,
