@@ -65,5 +65,7 @@ data class GpsState(
     val lastFixTime: Long? = null,
     val lastSentTime: Long? = null,
     /** Number of GEO payloads accepted by the camera in this service lifetime. */
-    val sentCount: Int = 0
+    val sentCount: Int = 0,
+    /** Why the last manual send/sync was refused; cleared once a usable fix arrives or a send succeeds. */
+    val manualSendRejection: LocationQuality.Rejection? = null
 )

@@ -220,6 +220,8 @@
     <string name="settings_fixed_id_placeholder">例如 445D4B24</string>
     <string name="settings_fixed_id_support">8 或 16 位十六进制。仅在你已知该 ID 时修改。</string>
     <string name="settings_about_title">关于</string>
+    <string name="settings_about_body">Nikon Smart GPS %1$s</string>
+    <string name="settings_about_text">通过蓝牙把手机的位置和时间共享给尼康相机，全程只在手机上运行。</string>
 
     <!-- About screen -->
     <string name="about_title">关于</string>
@@ -336,7 +338,9 @@
     <!-- Service / UI log messages (also shown in the diagnostics sheet) -->
     <string name="log_not_ready_cannot_send_gps">尚未就绪，无法发送 GPS</string>
     <string name="gps_sent_manually">位置已发送</string>
-    <string name="gps_sent_fallback_no_fix">还没有定位；已发送占位数据</string>
+    <string name="gps_send_refused_no_fix">未发送位置：正在等待 GPS 定位</string>
+    <string name="gps_send_refused_stale">未发送位置：GPS 定位已过期，正在等待新的定位</string>
+    <string name="gps_send_refused_accuracy">未发送位置：GPS 精度不足（需要误差在 %1$d 米以内）</string>
     <string name="log_time_synced">相机时间已与手机同步</string>
     <string name="log_not_ready_cannot_sync">未连接，无法同步时间</string>
     <string name="camera_found_connecting">%1$s 已开机，正在连接…</string>

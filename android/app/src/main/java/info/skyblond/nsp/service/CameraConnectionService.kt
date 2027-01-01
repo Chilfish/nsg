@@ -199,7 +199,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         }
     }
 
-    override fun provideLocationForSync(): Location? = lastLocation
+    override fun provideLocationForSync(): Location? = usableLocation()
 
     override fun onSessionReady() {
         val wasPairing = pairingInProgress
@@ -225,7 +225,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         } else {
             markUserActivity()
         }
-        milestone(ActivityKind.Connected, getString(R.string.milestone_connected, name))
+        milestone(ActivityKind.Connected, getString(R.string.milestone_connected))
         if (wasPairing) {
             milestone(ActivityKind.Paired, getString(R.string.milestone_paired, name))
         }
@@ -488,24 +488,24 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         }
     }
 
-    /** Send location (or a fallback payload if there is no fix) right now. */
+    /** Send the current location right now, refusing when no usable fix is available. */
     fun sendGeoNow() {
         serviceScope.launch {
             if (!state.value.isConnected) {
                 logEvent(getString(R.string.log_not_ready_cannot_send_gps))
                 return@launch
             }
-            val loc = lastLocation
-            if (loc != null) {
-                sendGeo(loc, forceMilestone = true)
-                logEvent(getString(R.string.gps_sent_manually))
-            } else {
-                val payload = GeoPayloadGenerator.buildFake()
-                pairingSession.writeGeo(payload)
-                updateServiceState(ConnectionState.Busy)
-                logEvent(getString(R.string.gps_sent_fallback_no_fix))
-                scheduleGeoWriteTimeout()
+            val location = lastLocation
+            val rejection = LocationQuality.rejection(
+                location?.toQualityFix(),
+                System.currentTimeMillis()
+            )
+            if (location == null || rejection != null) {
+                refuseManualSend(rejection ?: LocationQuality.Rejection.NoFix)
+                return@launch
             }
+            sendGeo(location, forceMilestone = true)
+            logEvent(getString(R.string.gps_sent_manually))
         }
     }
 
@@ -582,11 +582,16 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
     private fun syncClock(fromSessionReady: Boolean) {
         val sync = settingsRepository.syncClockEnabled()
         if (fromSessionReady && !sync) return
-        pairingSession.writeTime(syncLocation = true)
+        val rejection = currentLocationRejection()
+        pairingSession.writeTime(syncLocation = rejection == null)
         milestone(ActivityKind.Clock, getString(R.string.milestone_clock_synced))
-        if (lastLocation != null) {
+        if (rejection == null) {
             locationMilestoneSentForConnection = true
+            _gpsState.update { it.copy(manualSendRejection = null) }
             milestone(ActivityKind.Location, getString(R.string.milestone_location_sent))
+        } else if (!fromSessionReady) {
+            // The manual "Sync clock & location" still synced the clock; explain why location was skipped.
+            refuseManualSend(rejection)
         }
     }
 
@@ -702,14 +707,18 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
 
     private fun handleLocation(location: Location) {
         lastLocation = location
+        val now = System.currentTimeMillis()
+        val rejection = LocationQuality.rejection(location.toQualityFix(), now)
         _gpsState.update {
             it.copy(
                 hasFix = true,
                 latitude = location.latitude,
                 longitude = location.longitude,
                 accuracyMeters = location.accuracy,
-                lastFixTime = System.currentTimeMillis(),
-                enabled = true
+                lastFixTime = now,
+                enabled = true,
+                // Only refresh an existing refusal; automatic fixes do not show errors on their own.
+                manualSendRejection = if (it.manualSendRejection == null) null else rejection
             )
         }
         maybeSendGeo(location)
@@ -737,7 +746,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         pairingSession.writeGeo(payload)
         lastSentLocation = location
         lastSentTime = System.currentTimeMillis()
-        _gpsState.update { it.copy(lastSentTime = lastSentTime) }
+        _gpsState.update { it.copy(lastSentTime = lastSentTime, manualSendRejection = null) }
         updateServiceState(ConnectionState.Busy)
         logEvent(getString(R.string.log_gps_sent_coords, location.latitude, location.longitude))
         scheduleGeoWriteTimeout()
@@ -745,6 +754,35 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
             locationMilestoneSentForConnection = true
             milestone(ActivityKind.Location, getString(R.string.milestone_location_sent))
         }
+    }
+
+    private fun Location.toQualityFix(): LocationQuality.Fix = LocationQuality.Fix(
+        latitude = latitude,
+        longitude = longitude,
+        altitude = altitude,
+        accuracyMeters = accuracy,
+        timestampMs = time
+    )
+
+    private fun currentLocationRejection(nowMs: Long = System.currentTimeMillis()): LocationQuality.Rejection? =
+        LocationQuality.rejection(lastLocation?.toQualityFix(), nowMs)
+
+    private fun usableLocation(nowMs: Long = System.currentTimeMillis()): Location? {
+        val location = lastLocation ?: return null
+        return location.takeIf { LocationQuality.isUsable(it.toQualityFix(), nowMs) }
+    }
+
+    private fun refuseManualSend(rejection: LocationQuality.Rejection) {
+        _gpsState.update { it.copy(manualSendRejection = rejection) }
+        val message = when (rejection) {
+            LocationQuality.Rejection.NoFix, LocationQuality.Rejection.InvalidCoordinates ->
+                getString(R.string.gps_send_refused_no_fix)
+            LocationQuality.Rejection.Stale ->
+                getString(R.string.gps_send_refused_stale)
+            LocationQuality.Rejection.AccuracyTooLow ->
+                getString(R.string.gps_send_refused_accuracy, LocationQuality.MAX_ACCURACY_METERS.toInt())
+        }
+        logEvent(message)
     }
 
     private fun scheduleGeoWriteTimeout() {
