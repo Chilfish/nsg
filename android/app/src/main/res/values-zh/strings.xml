@@ -220,6 +220,8 @@
     <string name="settings_fixed_id_placeholder">例如 445D4B24</string>
     <string name="settings_fixed_id_support">8 或 16 位十六进制。仅在你已知该 ID 时修改。</string>
     <string name="settings_about_title">关于</string>
+    <string name="settings_about_body">Nikon Smart GPS %1$s</string>
+    <string name="settings_about_text">通过蓝牙把手机的位置和时间共享给尼康相机，全程只在手机上运行。</string>
 
     <!-- About screen -->
     <string name="about_title">关于</string>

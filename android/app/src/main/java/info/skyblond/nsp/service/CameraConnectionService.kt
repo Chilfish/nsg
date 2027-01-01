@@ -225,7 +225,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         } else {
             markUserActivity()
         }
-        milestone(ActivityKind.Connected, getString(R.string.milestone_connected, name))
+        milestone(ActivityKind.Connected, getString(R.string.milestone_connected))
         if (wasPairing) {
             milestone(ActivityKind.Paired, getString(R.string.milestone_paired, name))
         }
