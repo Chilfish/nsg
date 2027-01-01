@@ -85,8 +85,10 @@ data class GpsState(
     val latitude: Double? = null,
     val longitude: Double? = null,
     val accuracyMeters: Float? = null,
+    /** Altitude above sea level in meters; null when the fix has no valid vertical solution. */
+    val altitudeMeters: Double? = null,
     val lastFixTime: Long? = null,
-    /** Time of the last GEO write the camera acknowledged, used for throttling and "Last shared". */
+    /** Time of the last GEO write the camera acknowledged, used for throttling and "Last sent". */
     val lastSentTime: Long? = null,
     /** Progress of the latest GEO write for UI feedback. */
     val transferState: LocationTransferState = LocationTransferState.Idle,

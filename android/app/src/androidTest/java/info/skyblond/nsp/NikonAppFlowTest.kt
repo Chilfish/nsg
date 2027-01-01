@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -22,7 +23,9 @@ import info.skyblond.nsp.data.PairedCamera
 import info.skyblond.nsp.data.PairingDataSelection
 import info.skyblond.nsp.service.ConnectionState
 import info.skyblond.nsp.service.GpsState
+import info.skyblond.nsp.service.LocationQuality
 import info.skyblond.nsp.service.LocationStatus
+import info.skyblond.nsp.service.LocationTransferState
 import info.skyblond.nsp.ui.AppActions
 import info.skyblond.nsp.ui.MainViewModel
 import info.skyblond.nsp.ui.NikonApp
@@ -73,6 +76,7 @@ class NikonAppFlowTest {
         onConnect = { calls += "connect:${it.name}" },
         onDisconnect = { calls += "disconnect" },
         onSyncNow = { calls += "syncNow" },
+        onSendLocation = { calls += "sendLocation" },
         onAutoExtract = { calls += "autoExtract:${it.name}" },
         onSetDefault = { calls += "setDefault:${it.name}" },
         onDelete = { calls += "delete:${it.name}" },
@@ -191,6 +195,8 @@ class NikonAppFlowTest {
                     status = LocationStatus.Ready,
                     latitude = 39.9,
                     longitude = 116.4,
+                    accuracyMeters = 8f,
+                    altitudeMeters = 12.0,
                     lastSentTime = 1_767_000_000_000L
                 )
             )
@@ -208,13 +214,20 @@ class NikonAppFlowTest {
         assert("syncNow" in calls)
         assert("disconnect" in calls)
 
-        // Camera details sheet -> reset pairing confirm dialog.
+        // Camera details sheet -> facts, Send now, and reset pairing confirm dialog.
         rule.onNodeWithText(text(R.string.home_camera_details)).performClick()
         rule.waitForIdle()
         rule.onNodeWithText(text(R.string.details_title)).assertIsDisplayed()
         rule.onNodeWithText("Mock Camera").assertIsDisplayed()
         rule.onNodeWithText("78%").assertIsDisplayed()
         rule.onNodeWithText("0x0A0B0C0D").assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.details_latitude_north, "39.900000")).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.details_longitude_east, "116.400000")).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.details_accuracy, 8f)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.details_altitude_value, 12.0)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.details_send_now)).assertIsEnabled().performClick()
+        rule.waitForIdle()
+        assert("sendLocation" in calls)
 
         rule.onNodeWithText(text(R.string.cameras_reset_pairing)).performClick()
         rule.waitForIdle()
@@ -222,6 +235,139 @@ class NikonAppFlowTest {
         rule.onNodeWithText(text(R.string.cameras_reset_pairing_confirm)).performClick()
         rule.waitForIdle()
         assert("resetPairing" in calls)
+    }
+
+    @Test
+    fun cameraDetails_sendNowDisabledReasonsAndUnavailableAltitude() {
+        setApp(
+            MainViewModel.UiState(
+                serviceBound = true,
+                connectionState = ConnectionState.Ready,
+                savedCameras = listOf(camera),
+                defaultCameraName = camera.name,
+                activeCameraName = camera.name,
+                gpsState = GpsState(
+                    status = LocationStatus.Ready,
+                    latitude = 39.9,
+                    longitude = 116.4,
+                    accuracyMeters = 8f,
+                    altitudeMeters = 12.0,
+                    lastSentTime = 1_767_000_000_000L
+                )
+            )
+        )
+        rule.onNodeWithText(text(R.string.home_camera_details)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.details_send_now)).assertIsEnabled()
+
+        // GPS switch off.
+        update { it.copy(gpsEnabled = false) }
+        rule.onNodeWithText(text(R.string.details_send_now)).assertIsNotEnabled()
+        rule.onNodeWithText(text(R.string.send_now_unavailable_gps_off)).assertIsDisplayed()
+
+        // Waiting for a fix.
+        update {
+            it.copy(
+                gpsEnabled = true,
+                gpsState = it.gpsState.copy(status = LocationStatus.Waiting)
+            )
+        }
+        rule.onNodeWithText(text(R.string.details_send_now)).assertIsNotEnabled()
+        rule.onNodeWithText(text(R.string.send_now_unavailable_no_fix)).assertIsDisplayed()
+
+        // Quality rejection, and altitude shown as unavailable when the fix has none.
+        update {
+            it.copy(
+                gpsState = it.gpsState.copy(
+                    status = LocationStatus.Rejected(LocationQuality.Rejection.Stale)
+                )
+            )
+        }
+        rule.onNodeWithText(text(R.string.send_now_unavailable_stale)).assertIsDisplayed()
+
+        update {
+            it.copy(
+                gpsState = it.gpsState.copy(
+                    status = LocationStatus.Rejected(LocationQuality.Rejection.Altitude),
+                    altitudeMeters = null
+                )
+            )
+        }
+        rule.onNodeWithText(text(R.string.send_now_unavailable_altitude)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.details_unavailable)).assertIsDisplayed()
+
+        // Transfer in progress and paused after failure.
+        update {
+            it.copy(
+                gpsState = it.gpsState.copy(
+                    status = LocationStatus.Ready,
+                    altitudeMeters = 12.0,
+                    transferState = LocationTransferState.Sending
+                )
+            )
+        }
+        rule.onNodeWithText(text(R.string.send_now_unavailable_sending)).assertIsDisplayed()
+
+        update {
+            it.copy(
+                gpsState = it.gpsState.copy(
+                    transferState = LocationTransferState.Failed("the camera did not respond in time")
+                )
+            )
+        }
+        rule.onNodeWithText(text(R.string.send_now_unavailable_failed)).assertIsDisplayed()
+
+        // Not connected.
+        update {
+            it.copy(
+                connectionState = ConnectionState.Idle,
+                gpsState = it.gpsState.copy(transferState = LocationTransferState.Idle)
+            )
+        }
+        rule.onNodeWithText(text(R.string.details_send_now)).assertIsNotEnabled()
+        rule.onNodeWithText(text(R.string.send_now_unavailable_not_connected)).assertIsDisplayed()
+    }
+
+    @Test
+    fun home_showsLocationTransferStates() {
+        setApp(
+            MainViewModel.UiState(
+                serviceBound = true,
+                connectionState = ConnectionState.Ready,
+                savedCameras = listOf(camera),
+                defaultCameraName = camera.name,
+                activeCameraName = camera.name,
+                gpsState = GpsState(
+                    status = LocationStatus.Ready,
+                    latitude = 39.9,
+                    longitude = 116.4,
+                    accuracyMeters = 8f,
+                    altitudeMeters = 12.0
+                )
+            )
+        )
+        rule.onNodeWithText(text(R.string.home_location_sharing)).assertIsDisplayed()
+
+        update {
+            it.copy(gpsState = it.gpsState.copy(transferState = LocationTransferState.Sending))
+        }
+        rule.onNodeWithText(text(R.string.home_location_sending)).assertIsDisplayed()
+
+        update {
+            it.copy(gpsState = it.gpsState.copy(transferState = LocationTransferState.Sent))
+        }
+        rule.onNodeWithText(text(R.string.home_location_sent)).assertIsDisplayed()
+
+        update {
+            it.copy(
+                gpsState = it.gpsState.copy(
+                    transferState = LocationTransferState.Failed("the camera did not respond in time")
+                )
+            )
+        }
+        rule.onNodeWithText(
+            text(R.string.gps_not_sent, "the camera did not respond in time")
+        ).assertIsDisplayed()
     }
 
     @Test
@@ -700,5 +846,7 @@ class NikonAppFlowTest {
         rule.onNodeWithText(text(R.string.details_model)).assertIsDisplayed()
         rule.onNodeWithText(text(R.string.details_unknown)).assertIsDisplayed()
         rule.onNodeWithText("0x0A0B0C0D").assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.details_send_now)).assertIsNotEnabled()
+        rule.onNodeWithText(text(R.string.send_now_unavailable_not_connected)).assertIsDisplayed()
     }
 }

@@ -65,8 +65,10 @@ Hero states:
   line, full-width 52dp "Pair a camera" button, and a 20dp `surfaceContainerLow` card with three
   `FeatureRow`s (camera auto-connect, location sharing, clock sync) explaining what pairing buys.
 - **Connected**: `primaryContainer`; pill shows a dot + "Connected"; detail line is location state
-  (Share location / Locating / Location off) plus "Last shared HH:mm" or "Not shared yet"; actions are
-  a 52dp "Sync clock & location" button and a full-width `TextButton` "Disconnect".
+  (Sharing your location / Finding your location… / Location is off), any status hint, and the latest
+  transfer state ("Sending to camera…", "Sent to camera", or "GPS was not sent: …"); actions are a
+  52dp "Sync clock & location" button and a full-width `TextButton` "Disconnect". Last-sent time is a
+  detailed fact and lives in Camera details only.
 - **In progress** (waiting, reconnecting, scanning, connecting, discovering, pairing, bonding):
   `surfaceContainerHigh`; pill shows `AppLoadingIndicator(14dp)` + status; actions are a
   `FilledTonalButton` "Disconnect".
@@ -82,7 +84,7 @@ Info tiles (`InfoTiles`, `chunked(2)`, each row `height(IntrinsicSize.Min)`, sin
 | State | Tiles |
 | --- | --- |
 | Connected | Battery (`BatteryGlyph`, `%d%%`, `error` below 20%), Camera clock (Synced / Off), Location updates (cadence) |
-| Not connected | Auto-connect (On / Off), Set camera clock (On / Off), Location updates (cadence), Last shared (HH:mm / Never) |
+| Not connected | Auto-connect (On / Off), Set camera clock (On / Off), Location updates (cadence) |
 
 Serial number and pairing fields are **not** on Home; they live in Camera details. Actions that
 change settings are not on Home either; Home only shows current state and the connection action.
@@ -150,7 +152,13 @@ value `bodyMedium` end-aligned weight 1.1, monospace for identifiers):
 | --- | --- |
 | Device | Model, Serial, Battery |
 | Pairing | Controller ID (`0x%08X`), Controller name, Bluetooth address (all monospace) |
-| Location (connected only) | Coordinates (`%.5f, %.5f`), Accuracy (`±%1$.0f m`), Last shared, Sent this session |
+| Location (always) | Latitude (`%.6f° N/S`), Longitude (`%.6f° E/W`, monospace), Accuracy (`±%1$.0f m` or Unavailable), Altitude (`%1$.0f m` or Unavailable), Last sent, Sent this session |
+
+Location facts are phone-side and appear in every connection state. The Location card ends with a
+full-width 48dp `FilledTonalButton` "Send now" wired to the service's manual send path. It is enabled
+only while connected, GPS on, and a usable fix is ready, and shows the reason when disabled (not
+connected, GPS off, waiting or rejected fix, sending, or paused after a failed transfer). Last-sent
+time appears here only, not on Home.
 
 Bottom: a 20dp surface at `errorContainer.copy(alpha = 0.55f)` holding a `TextButton` with `Delete`
 icon and "Remove pairing data" (text in `error`), opening an `AlertDialog` to confirm.
@@ -159,6 +167,8 @@ icon and "Remove pairing data" (text in `error`), opening an `AlertDialog` to co
 
 - Touch targets: buttons ≥ 48dp (52dp on Home, 48dp banner, 44dp minimum within Settings cards);
   icon buttons are 48dp `IconButton` / `FilledTonalIconButton`; `DetailRow` min height 44dp.
+- `DetailRow` merges its label and value into one accessibility node so screen readers announce the
+  pair together.
 - Every string from resources (`stringResource`); no literal UI text in composables.
 - Icon-only controls carry `contentDescription`; icons that repeat a text label use `null`.
 - Status is never color-only: pill text names the state; battery shows both number and glyph color.

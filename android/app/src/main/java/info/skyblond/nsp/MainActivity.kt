@@ -105,6 +105,7 @@ private fun ConnectedApp(viewModel: MainViewModel) {
             onConnect = { viewModel.onConnectClicked(it) },
             onDisconnect = { viewModel.onDisconnectClicked() },
             onSyncNow = { viewModel.onSyncNowClicked() },
+            onSendLocation = { viewModel.onSendLocationClicked() },
             onAutoExtract = { viewModel.onAutoExtractClicked(it) },
             onSetDefault = { viewModel.onSetDefaultCamera(it) },
             onDelete = { viewModel.onDeleteCamera(it) },

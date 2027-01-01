@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -28,12 +30,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import info.skyblond.nsp.R
 import info.skyblond.nsp.data.PairedCamera
+import info.skyblond.nsp.service.LocationQuality
+import info.skyblond.nsp.service.LocationStatus
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,7 +46,8 @@ fun CameraDetailsSheet(
     camera: PairedCamera,
     uiState: MainViewModel.UiState,
     onDismiss: () -> Unit,
-    onResetPairing: () -> Unit
+    onResetPairing: () -> Unit,
+    onSendLocation: () -> Unit
 ) {
     // Hidden + Expanded only: matches the old skipPartiallyExpanded behaviour.
     val sheetState = rememberBottomSheetState(
@@ -132,10 +138,12 @@ fun CameraDetailsSheet(
                 )
             }
 
-            // Location status while connected, so details also answers "is it working?".
-            if (connected) {
-                LocationFacts(uiState = uiState)
-            }
+            // Full location facts live here; Send now stays with its facts in every connection state.
+            LocationFacts(
+                uiState = uiState,
+                connected = connected,
+                onSendLocation = onSendLocation
+            )
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -213,27 +221,150 @@ private fun DetailsCard(
 }
 
 @Composable
-private fun LocationFacts(uiState: MainViewModel.UiState) {
+private fun LocationFacts(
+    uiState: MainViewModel.UiState,
+    connected: Boolean,
+    onSendLocation: () -> Unit
+) {
     val gps = uiState.gpsState
-    val coordinates = gps.latitude?.let { lat ->
-        gps.longitude?.let { lon -> "%.5f, %.5f".format(lat, lon) }
-    }
-    val precision = gps.accuracyMeters?.let { stringResource(R.string.details_accuracy, it) }
+    val unavailable = stringResource(R.string.details_unavailable)
+    val accuracy = gps.accuracyMeters
+        ?.takeIf { isValidAccuracy(it) }
+        ?.let { stringResource(R.string.details_accuracy, it) }
+        ?: unavailable
+    val altitude = gps.altitudeMeters
+        ?.takeIf { isValidAltitude(it) }
+        ?.let { stringResource(R.string.details_altitude_value, it) }
+        ?: unavailable
+    val blockReason = sendLocationBlockReason(
+        connected = connected,
+        gpsEnabled = uiState.gpsEnabled,
+        gps = gps
+    )
     DetailsCard(title = stringResource(R.string.details_section_location)) {
         DetailRow(
-            label = stringResource(R.string.details_coordinates),
-            value = coordinates ?: stringResource(R.string.details_unknown),
+            label = stringResource(R.string.details_latitude),
+            value = latitudeText(gps.latitude),
             monospace = true
         )
-        precision?.let { DetailRow(label = stringResource(R.string.details_accuracy_label), value = it) }
         DetailRow(
-            label = stringResource(R.string.details_last_shared),
-            value = gps.lastSentTime?.let { formatTime(it) } ?: stringResource(R.string.home_tile_never)
+            label = stringResource(R.string.details_longitude),
+            value = longitudeText(gps.longitude),
+            monospace = true
+        )
+        DetailRow(
+            label = stringResource(R.string.details_accuracy_label),
+            value = accuracy
+        )
+        DetailRow(
+            label = stringResource(R.string.details_altitude_label),
+            value = altitude
+        )
+        DetailRow(
+            label = stringResource(R.string.details_last_sent),
+            value = gps.lastSentTime?.let { formatTime(it) } ?: stringResource(R.string.details_never)
         )
         DetailRow(
             label = stringResource(R.string.details_sent_count),
             value = gps.sentCount.toString()
         )
+        SendNowAction(blockReason = blockReason, onSendLocation = onSendLocation)
+    }
+}
+
+@Composable
+private fun latitudeText(latitude: Double?): String {
+    val value = latitude?.takeIf { isValidLatitude(it) }
+        ?: return stringResource(R.string.details_unavailable)
+    return stringResource(
+        if (value >= 0) R.string.details_latitude_north else R.string.details_latitude_south,
+        formatCoordinateDegrees(value)
+    )
+}
+
+@Composable
+private fun longitudeText(longitude: Double?): String {
+    val value = longitude?.takeIf { isValidLongitude(it) }
+        ?: return stringResource(R.string.details_unavailable)
+    return stringResource(
+        if (value >= 0) R.string.details_longitude_east else R.string.details_longitude_west,
+        formatCoordinateDegrees(value)
+    )
+}
+
+@Composable
+private fun SendNowAction(
+    blockReason: SendLocationBlockReason?,
+    onSendLocation: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        FilledTonalButton(
+            onClick = onSendLocation,
+            enabled = blockReason == null,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+        ) {
+            Icon(
+                Icons.AutoMirrored.Filled.Send,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = stringResource(R.string.details_send_now),
+                modifier = Modifier.padding(start = 8.dp),
+                textAlign = TextAlign.Center
+            )
+        }
+        blockReason?.let { reason ->
+            Text(
+                text = sendLocationBlockReasonText(reason),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun sendLocationBlockReasonText(reason: SendLocationBlockReason): String = when (reason) {
+    SendLocationBlockReason.NotConnected ->
+        stringResource(R.string.send_now_unavailable_not_connected)
+    SendLocationBlockReason.GpsOff ->
+        stringResource(R.string.send_now_unavailable_gps_off)
+    SendLocationBlockReason.Sending ->
+        stringResource(R.string.send_now_unavailable_sending)
+    SendLocationBlockReason.PausedAfterFailure ->
+        stringResource(R.string.send_now_unavailable_failed)
+    is SendLocationBlockReason.LocationNotReady -> when (val status = reason.status) {
+        null, LocationStatus.Waiting -> stringResource(R.string.send_now_unavailable_no_fix)
+        LocationStatus.Off -> stringResource(R.string.send_now_unavailable_location_off)
+        LocationStatus.ServicesDisabled ->
+            stringResource(R.string.send_now_unavailable_services_disabled)
+        LocationStatus.AuthorizationDenied ->
+            stringResource(R.string.send_now_unavailable_access_denied)
+        LocationStatus.RequestingAuthorization ->
+            stringResource(R.string.send_now_unavailable_access_needed)
+        LocationStatus.AccuracyLimited ->
+            stringResource(R.string.send_now_unavailable_precise_needed)
+        is LocationStatus.Rejected -> when (val rejection = status.reason) {
+            LocationQuality.Rejection.NoFix, LocationQuality.Rejection.InvalidCoordinates ->
+                stringResource(R.string.send_now_unavailable_no_fix)
+            LocationQuality.Rejection.Stale ->
+                stringResource(R.string.send_now_unavailable_stale)
+            is LocationQuality.Rejection.AccuracyTooLow ->
+                stringResource(R.string.send_now_unavailable_accuracy, rejection.maximumMeters)
+            LocationQuality.Rejection.Altitude ->
+                stringResource(R.string.send_now_unavailable_altitude)
+        }
+        is LocationStatus.Failed -> stringResource(R.string.send_now_unavailable_location_failed)
+        LocationStatus.Ready -> stringResource(R.string.send_now_unavailable_no_fix)
     }
 }
 
@@ -243,6 +374,7 @@ private fun DetailRow(label: String, value: String, monospace: Boolean = false) 
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 44.dp)
+            .semantics(mergeDescendants = true) {}
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)

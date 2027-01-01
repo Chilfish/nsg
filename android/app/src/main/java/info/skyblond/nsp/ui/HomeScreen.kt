@@ -33,7 +33,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
@@ -453,13 +452,6 @@ private fun HeroDetail(
                             color = contentColor
                         )
                     }
-                    Text(
-                        text = gps.lastSentTime?.let {
-                            stringResource(R.string.home_location_last_sent, formatTime(it))
-                        } ?: stringResource(R.string.home_location_never_sent),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = muted
-                    )
                     statusDetail?.let { detail ->
                         Text(
                             text = detail.message,
@@ -498,7 +490,12 @@ private fun HeroDetail(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
                         )
-                        LocationTransferState.Idle, LocationTransferState.Sent -> Unit
+                        LocationTransferState.Sent -> Text(
+                            text = stringResource(R.string.home_location_sent),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = muted
+                        )
+                        LocationTransferState.Idle -> Unit
                     }
                 }
             }
@@ -676,7 +673,7 @@ private fun HeroActions(
     }
 }
 
-private enum class TileGlyph { Battery, Clock, Updates, AutoConnect, LastShared }
+private enum class TileGlyph { Battery, Clock, Updates, AutoConnect }
 
 private data class InfoTileData(
     val glyph: TileGlyph,
@@ -747,14 +744,6 @@ private fun InfoTiles(camera: PairedCamera, uiState: MainViewModel.UiState) {
                     glyph = TileGlyph.Updates,
                     label = stringResource(R.string.home_tile_updates),
                     value = stringResource(uiState.locationRefreshMode.labelRes())
-                )
-            )
-            add(
-                InfoTileData(
-                    glyph = TileGlyph.LastShared,
-                    label = stringResource(R.string.home_tile_last_shared),
-                    value = uiState.gpsState.lastSentTime?.let { formatTime(it) }
-                        ?: stringResource(R.string.home_tile_never)
                 )
             )
         }
@@ -844,12 +833,6 @@ private fun TileGlyphView(glyph: TileGlyph, tint: Color, level: Float?) {
         )
         TileGlyph.AutoConnect -> Icon(
             Icons.Filled.PlayArrow,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(18.dp)
-        )
-        TileGlyph.LastShared -> Icon(
-            Icons.AutoMirrored.Filled.Send,
             contentDescription = null,
             tint = tint,
             modifier = Modifier.size(18.dp)

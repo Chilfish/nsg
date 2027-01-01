@@ -144,7 +144,8 @@ Use the 4dp grid: 2, 4, 6, 8, 10, 12, 16, 20, 24dp.
 | Data field values | `bodyMedium` | Medium, monospace in Camera details |
 
 - One card uses at most three of: title, body, secondary.
-- Numbers carry units: `78%`, `±8 m`, `17:20`, `0x0A0B0C0D`; coordinates use `%.5f, %.5f`.
+- Numbers carry units: `78%`, `±8 m`, `17:20`, `0x0A0B0C0D`; coordinates use six decimals with a
+  hemisphere (`31.230416° N`).
 - Times show `HH:mm` only; the day is implied by "today".
 
 ## 5. Motion
