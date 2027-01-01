@@ -155,7 +155,7 @@ spacing, 10dp title-to-card spacing):
 | --- | --- |
 | Camera (`settings_group_camera`) | **Cameras** — connected camera, saved count or empty text; **Connection & sync** — auto-connect and clock-sync On/Off |
 | Location (`settings_section_location`) | **Location** — GPS on/off, cadence label and accuracy (or "GPS off"); **Map** — map preview on/off and selected source label |
-| App (`settings_group_app`) | **Background & permissions** — background exemption + location + notification status words; **Advanced** — "Default identity" or "Custom identity · <name/ID>" |
+| App (`settings_group_app`) | **Background & permissions** — `Background allowed/not allowed · Permissions allowed` (or the first permission gap: location not allowed, approximate location, notifications not allowed); **Advanced** — "Default identity" or "Custom identity · <name/ID>" |
 | About (`settings_section_about`) | **About this app** — `Version <version> · Source on GitHub`; opens the existing About screen |
 
 `SettingsNavRow`: full-width clickable row, min height **56dp**, padding 16/12, one merged

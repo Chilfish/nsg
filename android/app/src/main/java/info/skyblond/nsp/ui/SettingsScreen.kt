@@ -343,20 +343,19 @@ private fun mapSummary(uiState: MainViewModel.UiState): String = stringResource(
 @Composable
 private fun permissionsSummary(batteryExempt: Boolean, permissions: PermissionStatus): String {
     val background = stringResource(
-        if (batteryExempt) R.string.settings_background_on else R.string.settings_background_off
+        if (batteryExempt) R.string.settings_summary_background_on
+        else R.string.settings_summary_background_off
     )
-    val location = stringResource(
-        when (permissions.location) {
-            LocationPermission.Precise -> R.string.settings_location_granted
-            LocationPermission.CoarseOnly -> R.string.settings_location_approximate
-            LocationPermission.Denied -> R.string.settings_location_denied
-        }
-    )
-    val notifications = stringResource(
-        if (permissions.notifications) R.string.settings_notifications_granted
-        else R.string.settings_notifications_denied
-    )
-    return stringResource(R.string.settings_summary_permissions, background, location, notifications)
+    val locationDenied = permissions.location == LocationPermission.Denied
+    val locationApproximate = permissions.location == LocationPermission.CoarseOnly
+    val permissionState = when {
+        locationDenied && !permissions.notifications -> R.string.settings_summary_permissions_none
+        locationDenied -> R.string.settings_summary_permissions_location_denied
+        locationApproximate -> R.string.settings_summary_permissions_approximate
+        !permissions.notifications -> R.string.settings_summary_permissions_notifications_denied
+        else -> R.string.settings_summary_permissions_ok
+    }
+    return stringResource(R.string.settings_summary_permissions, background, stringResource(permissionState))
 }
 
 @Composable

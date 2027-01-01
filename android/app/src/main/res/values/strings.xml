@@ -204,7 +204,14 @@
     <string name="settings_summary_location_off">GPS off</string>
     <string name="settings_summary_map_on">Map preview on · %1$s</string>
     <string name="settings_summary_map_off">Map preview off · %1$s</string>
-    <string name="settings_summary_permissions">%1$s · %2$s · %3$s</string>
+    <string name="settings_summary_permissions">%1$s · %2$s</string>
+    <string name="settings_summary_background_on">Background allowed</string>
+    <string name="settings_summary_background_off">Background not allowed</string>
+    <string name="settings_summary_permissions_ok">Permissions allowed</string>
+    <string name="settings_summary_permissions_none">Permissions not allowed</string>
+    <string name="settings_summary_permissions_location_denied">Location not allowed</string>
+    <string name="settings_summary_permissions_approximate">Approximate location</string>
+    <string name="settings_summary_permissions_notifications_denied">Notifications not allowed</string>
     <string name="settings_summary_advanced_default">Default identity</string>
     <string name="settings_summary_advanced_custom">Custom identity · %1$s</string>
     <string name="settings_summary_about">Version %1$s · Source on GitHub</string>

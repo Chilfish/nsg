@@ -203,7 +203,14 @@
     <string name="settings_summary_location_off">GPS 已关闭</string>
     <string name="settings_summary_map_on">地图预览开启 · %1$s</string>
     <string name="settings_summary_map_off">地图预览关闭 · %1$s</string>
-    <string name="settings_summary_permissions">%1$s · %2$s · %3$s</string>
+    <string name="settings_summary_permissions">%1$s · %2$s</string>
+    <string name="settings_summary_background_on">后台已允许</string>
+    <string name="settings_summary_background_off">后台未允许</string>
+    <string name="settings_summary_permissions_ok">权限已允许</string>
+    <string name="settings_summary_permissions_none">权限未允许</string>
+    <string name="settings_summary_permissions_location_denied">位置未允许</string>
+    <string name="settings_summary_permissions_approximate">仅近似位置</string>
+    <string name="settings_summary_permissions_notifications_denied">通知未允许</string>
     <string name="settings_summary_advanced_default">默认身份</string>
     <string name="settings_summary_advanced_custom">自定义身份 · %1$s</string>
     <string name="settings_summary_about">版本 %1$s · 源码托管于 GitHub</string>
