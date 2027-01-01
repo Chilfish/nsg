@@ -57,6 +57,22 @@ class SettingsRepository(context: Context) {
     }
 
     /**
+     * Update only the user-visible nickname of the saved camera with [cameraName]. The camera
+     * name stays the lookup key; pass null or blank to fall back to the advertised name.
+     */
+    fun updateCameraAlias(cameraName: String, alias: String?): PairedCamera? {
+        val current = loadSavedCameras().toMutableList()
+        val index = current.indexOfFirst { it.name == cameraName }
+        if (index < 0) return null
+        val updated = current[index].copy(alias = PairedCamera.normalizeAlias(alias))
+        if (updated != current[index]) {
+            current[index] = updated
+            store(current)
+        }
+        return updated
+    }
+
+    /**
      * Optional controller name used to disguise this app as another SnapBridge
      * device on the camera. Leave null/blank to use the default name.
      * The camera identifies a paired controller by the 32-byte ASCII name written

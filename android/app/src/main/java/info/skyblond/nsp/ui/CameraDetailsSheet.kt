@@ -11,10 +11,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
@@ -47,7 +49,8 @@ fun CameraDetailsSheet(
     uiState: MainViewModel.UiState,
     onDismiss: () -> Unit,
     onResetPairing: () -> Unit,
-    onSendLocation: () -> Unit
+    onSendLocation: () -> Unit,
+    onAliasChange: (String) -> Unit = {}
 ) {
     // Hidden + Expanded only: matches the old skipPartiallyExpanded behaviour.
     val sheetState = rememberBottomSheetState(
@@ -55,6 +58,7 @@ fun CameraDetailsSheet(
         setOf(SheetValue.Hidden, SheetValue.Expanded)
     )
     var confirmReset by remember { mutableStateOf(false) }
+    var editAlias by remember { mutableStateOf(false) }
     val isActive = uiState.activeCameraName == camera.name
     val connected = isActive && uiState.connectionState.isConnected
     val unknown = stringResource(R.string.details_unknown)
@@ -64,8 +68,8 @@ fun CameraDetailsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp),
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Identity: camera glyph, name, and live status pills.
@@ -82,7 +86,7 @@ fun CameraDetailsSheet(
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = camera.name,
+                        text = camera.displayName,
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                         maxLines = 2
                     )
@@ -99,6 +103,12 @@ fun CameraDetailsSheet(
                             }
                         }
                     }
+                }
+                IconButton(onClick = { editAlias = true }) {
+                    Icon(
+                        Icons.Filled.Edit,
+                        contentDescription = stringResource(R.string.cd_edit_alias)
+                    )
                 }
             }
 
@@ -121,6 +131,10 @@ fun CameraDetailsSheet(
 
             // Pairing identity saved on this phone.
             DetailsCard(title = stringResource(R.string.details_section_pairing)) {
+                DetailRow(
+                    label = stringResource(R.string.details_device_name),
+                    value = camera.name
+                )
                 DetailRow(
                     label = stringResource(R.string.details_controller_id),
                     value = "0x%08X".format(camera.device),
@@ -168,6 +182,17 @@ fun CameraDetailsSheet(
                 }
             }
         }
+    }
+
+    if (editAlias) {
+        CameraAliasDialog(
+            camera = camera,
+            onDismiss = { editAlias = false },
+            onConfirm = { alias ->
+                editAlias = false
+                onAliasChange(alias)
+            }
+        )
     }
 
     if (confirmReset) {

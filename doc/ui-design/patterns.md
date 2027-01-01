@@ -58,7 +58,7 @@ readable on one screen through cards and tone, not through explanatory text.
 
 | Block | Content | Weight |
 | --- | --- | --- |
-| Hero card | Status pill, "Camera details" text button, camera name, one detail line, primary action | Heaviest: 26dp, 24dp padding, `primaryContainer` when connected |
+| Hero card | Status pill, "Camera details" text button, camera name, one detail line, primary action | Heaviest: 26dp, 20dp padding, `primaryContainer` when connected |
 | Map preview | `MapPreviewCard`: 200dp live map, custom marker, problem-only connectivity chip, no-location overlay, attribution, expand button | Second: 20dp corners, `surfaceContainerLow`; hidden when **Show map preview** is off |
 | Info tiles | 2-column grid of `InfoTile`: label + 18dp glyph, value `titleLarge` | Second: 20dp, `surfaceContainerLow` |
 | Recent activity | `ActivitySection`: last 5 `ActivityEvent` rows | Lightest: `surfaceContainerLow`, 32dp badges |

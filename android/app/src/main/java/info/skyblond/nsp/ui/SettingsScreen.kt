@@ -86,6 +86,7 @@ fun SettingsScreen(
     onFixedDeviceIdChange: (String) -> Unit,
     onAllowBackground: () -> Unit,
     onOpenDetails: (PairedCamera) -> Unit,
+    onCameraAliasChange: (PairedCamera, String) -> Unit = { _, _ -> },
     onOpenAbout: () -> Unit = {},
     permissionStatus: PermissionStatus? = null,
     page: SettingsPage = SettingsPage.Root,
@@ -93,6 +94,7 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     var pendingForget by remember { mutableStateOf<PairedCamera?>(null) }
+    var pendingRename by remember { mutableStateOf<PairedCamera?>(null) }
     var showPairingDataDialog by remember { mutableStateOf(false) }
     var eventLogExpanded by rememberSaveable { mutableStateOf(false) }
     val permissions = permissionStatus ?: rememberPermissionStatus()
@@ -143,6 +145,7 @@ fun SettingsScreen(
                         onSetDefault = onSetDefault,
                         onAutoExtract = onAutoExtract,
                         onOpenDetails = onOpenDetails,
+                        onEditAlias = { pendingRename = it },
                         onConnectWithFixedId = onConnectWithFixedId,
                         onForget = { pendingForget = it },
                         onRemovePairingData = { showPairingDataDialog = true }
@@ -192,7 +195,7 @@ fun SettingsScreen(
     pendingForget?.let { camera ->
         AlertDialog(
             onDismissRequest = { pendingForget = null },
-            title = { Text(stringResource(R.string.cameras_forget_title, camera.name)) },
+            title = { Text(stringResource(R.string.cameras_forget_title, camera.displayName)) },
             text = { Text(stringResource(R.string.cameras_forget_body)) },
             confirmButton = {
                 TextButton(onClick = {
@@ -209,6 +212,17 @@ fun SettingsScreen(
                 TextButton(onClick = { pendingForget = null }) {
                     Text(stringResource(R.string.action_cancel))
                 }
+            }
+        )
+    }
+
+    pendingRename?.let { camera ->
+        CameraAliasDialog(
+            camera = camera,
+            onDismiss = { pendingRename = null },
+            onConfirm = { alias ->
+                pendingRename = null
+                onCameraAliasChange(camera, alias)
             }
         )
     }
@@ -299,6 +313,9 @@ private fun SettingsRootContent(
 private fun camerasSummary(uiState: MainViewModel.UiState): String {
     val connectedCamera = uiState.activeCameraName
         ?.takeIf { uiState.connectionState.isConnected }
+        ?.let { name ->
+            uiState.savedCameras.firstOrNull { it.name == name }?.displayName ?: name
+        }
     return when {
         connectedCamera != null ->
             stringResource(R.string.settings_summary_cameras_connected, connectedCamera)

@@ -237,6 +237,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         resetGeoTransferForConnection()
         reconcileLocationTracking()
         val name = _activeCameraName.value ?: savedCameras.value.firstOrNull()?.name.orEmpty()
+        val displayName = displayNameFor(name) ?: name
         if (wokeFromStandby) {
             // A manual Wake camera retry also clears the probe budget on success so the
             // camera can finish coming out of standby without getting stuck in Standby.
@@ -247,7 +248,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         }
         milestone(ActivityKind.Connected, getString(R.string.milestone_connected))
         if (wasPairing) {
-            milestone(ActivityKind.Paired, getString(R.string.milestone_paired, name))
+            milestone(ActivityKind.Paired, getString(R.string.milestone_paired, displayName))
         }
         // On a fresh connection: sync the camera clock (TIME) and push the latest known
         // location once the link is up, then keep location fresh while connected.
@@ -619,15 +620,22 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         }
     }
 
+    fun setCameraAlias(cameraName: String, alias: String?) {
+        val updated = settingsRepository.updateCameraAlias(cameraName, alias) ?: return
+        refreshSavedCameras()
+        NotificationHelper.update(this, buildNotificationContent())
+        logEvent(getString(R.string.log_camera_alias_updated, updated.displayName))
+    }
+
     fun setDefaultCamera(camera: PairedCamera) {
         serviceScope.launch {
             val isDefault = settingsRepository.defaultConnectCameraName() == camera.name
             if (isDefault) {
                 settingsRepository.setDefaultConnectCameraName(null)
-                logEvent(getString(R.string.log_removed_startup_default, camera.name))
+                logEvent(getString(R.string.log_removed_startup_default, camera.displayName))
             } else {
                 settingsRepository.setDefaultConnectCameraName(camera.name)
-                logEvent(getString(R.string.log_set_startup_default, camera.name))
+                logEvent(getString(R.string.log_set_startup_default, camera.displayName))
             }
             _defaultCameraName.value = settingsRepository.defaultConnectCameraName()
         }
@@ -638,7 +646,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
             settingsRepository.removeCamera(camera)
             _defaultCameraName.value = settingsRepository.defaultConnectCameraName()
             refreshSavedCameras()
-            logEvent(getString(R.string.log_deleted_camera, camera.name))
+            logEvent(getString(R.string.log_deleted_camera, camera.displayName))
             if (settingsRepository.loadSavedCameras().isEmpty()) {
                 availabilityScanner?.stop()
                 if (state.value == ConnectionState.Waiting || state.value == ConnectionState.Standby) {
@@ -738,19 +746,19 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
                 if (state.value != ConnectionState.Standby) {
                     _activeCameraName.value = camera.name
                     updateServiceState(ConnectionState.Standby)
-                    logEvent(getString(R.string.log_camera_in_standby, camera.name))
-                    milestone(ActivityKind.Info, getString(R.string.milestone_camera_standby, camera.name))
+                    logEvent(getString(R.string.log_camera_in_standby, camera.displayName))
+                    milestone(ActivityKind.Info, getString(R.string.milestone_camera_standby, camera.displayName))
                 }
                 return false
             }
             pendingWake = true
             _activeCameraName.value = camera.name
-            logEvent(getString(R.string.camera_waking_over_bluetooth, camera.name))
-            milestone(ActivityKind.Info, getString(R.string.milestone_waking_camera, camera.name))
+            logEvent(getString(R.string.camera_waking_over_bluetooth, camera.displayName))
+            milestone(ActivityKind.Info, getString(R.string.milestone_waking_camera, camera.displayName))
         } else if (!pendingWake) {
             // Awake advertisement: camera was switched on or the user half-pressed the shutter.
-            logEvent(getString(R.string.camera_found_connecting, camera.name))
-            milestone(ActivityKind.Info, getString(R.string.milestone_camera_on, camera.name))
+            logEvent(getString(R.string.camera_found_connecting, camera.displayName))
+            milestone(ActivityKind.Info, getString(R.string.milestone_camera_on, camera.displayName))
         }
         pairingInProgress = false
         _activeCameraName.value = camera.name
@@ -800,7 +808,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         _activeCameraName.value = camera.name
         availabilityScanner?.start(listOf(camera), hot = hot)
         updateServiceState(ConnectionState.Waiting)
-        logEvent(getString(R.string.log_watching_for_camera, camera.name))
+        logEvent(getString(R.string.log_watching_for_camera, camera.displayName))
     }
 
     private fun stopWatchingForCamera() {
@@ -1260,7 +1268,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         lastLostAt = 0L
         markUserActivity()
         _activeCameraName.value = camera.name
-        logEvent(getString(R.string.log_service_reconnect, camera.name))
+        logEvent(getString(R.string.log_service_reconnect, camera.displayName))
         // Low-power watcher only: if the camera is already awake it advertises and we connect
         // within seconds; a sleeping camera stays asleep until the user wakes it.
         startWatchingForCamera(camera, hot = false)
@@ -1336,7 +1344,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
             )
             ServiceNotificationMode.Camera -> NotificationContent(
                 title = connection.label(this),
-                text = cameraInfo.value.model ?: _activeCameraName.value,
+                text = activeCameraDisplayName() ?: cameraInfo.value.model,
                 commands = listOf(NotificationCommand.Disconnect)
             )
         }
@@ -1356,6 +1364,13 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+
+    private fun displayNameFor(cameraName: String?): String? {
+        if (cameraName.isNullOrBlank()) return null
+        return savedCameras.value.firstOrNull { it.name == cameraName }?.displayName ?: cameraName
+    }
+
+    private fun activeCameraDisplayName(): String? = displayNameFor(_activeCameraName.value)
 
     private fun updateServiceState(newState: ConnectionState) {
         val old = _state.value

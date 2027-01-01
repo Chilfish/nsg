@@ -21,7 +21,7 @@ fun ScreenColumn(
 ```
 
 - The single scroll container for every full screen: `fillMaxSize`, IME-aware (`imePadding`), content
-  centered, `widthIn(max = 640.dp)`, horizontal padding 20dp, vertical padding 8dp, `verticalScroll`.
+  centered, `widthIn(max = 640.dp)`, horizontal padding 16dp, vertical padding 4dp, `verticalScroll`.
 - Pass the `PaddingValues` from `Scaffold` as `contentPadding` so status and navigation bar insets
   are respected. Never hard-code a top inset.
 - Override `verticalArrangement` per screen: 16dp on Home, 20dp on Settings (root and every

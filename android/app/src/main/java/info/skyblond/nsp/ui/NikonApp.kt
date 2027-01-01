@@ -47,6 +47,7 @@ class AppActions(
     val onAutoExtract: (PairedCamera) -> Unit = {},
     val onSetDefault: (PairedCamera) -> Unit = {},
     val onDelete: (PairedCamera) -> Unit = {},
+    val onCameraAliasChange: (PairedCamera, String) -> Unit = { _, _ -> },
     val onResetPairing: () -> Unit = {},
     val onRemovePairingData: (PairingDataSelection) -> Unit = {},
     val onConnectWithFixedId: () -> Unit = {},
@@ -230,6 +231,7 @@ fun NikonApp(
                     onFixedDeviceIdChange = actions.onFixedDeviceIdChange,
                     onAllowBackground = actions.onAllowBackground,
                     onOpenDetails = { detailsCameraName = it.name },
+                    onCameraAliasChange = actions.onCameraAliasChange,
                     onOpenAbout = {
                         forward = true
                         screen = AppScreen.About
@@ -276,7 +278,8 @@ fun NikonApp(
             uiState = uiState,
             onDismiss = { detailsCameraName = null },
             onResetPairing = actions.onResetPairing,
-            onSendLocation = actions.onSendLocation
+            onSendLocation = actions.onSendLocation,
+            onAliasChange = { actions.onCameraAliasChange(camera, it) }
         )
     }
 }

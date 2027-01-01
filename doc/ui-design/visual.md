@@ -109,12 +109,12 @@ Use the 4dp grid: 2, 4, 6, 8, 10, 12, 16, 20, 24dp.
 
 | Position | Value |
 | --- | --- |
-| Screen horizontal padding | 20dp (inside `ScreenColumn`) |
-| Top of content to first title | 8dp (`ScreenColumn` vertical padding) |
+| Screen horizontal padding | 16dp (inside `ScreenColumn`) |
+| Top of content to first title | 4dp (`ScreenColumn` vertical padding) |
 | Between page sections | 16dp (Home: `ScreenColumn(verticalArrangement = spacedBy(16.dp))`), 20dp (Settings) |
 | Section title to card | 10dp / title row padding `start 4dp, top 16dp, bottom 2dp` (`SectionHeader`) |
 | Between cards | 12dp (Home groups); 10dp (Settings cards); 20dp between Settings groups/pages |
-| Card inner padding | 16dp; info tiles 20dp (label + value); hero 24dp |
+| Card inner padding | 16dp; info tiles 16dp (label + value); hero 20dp |
 | Icon to text in a row | 12dp |
 | Elements in one row | 8dp; status pills 6dp apart |
 | Title to body | 2–4dp |

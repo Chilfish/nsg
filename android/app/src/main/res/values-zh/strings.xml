@@ -162,6 +162,10 @@
     <string name="cameras_stop_auto_short">取消自动</string>
     <string name="cameras_remove_default">取消自动连接</string>
     <string name="cameras_forget">忘记</string>
+    <string name="cameras_edit_alias">编辑昵称</string>
+    <string name="camera_alias_title">编辑昵称</string>
+    <string name="camera_alias_label">昵称</string>
+    <string name="camera_alias_support">留空则显示 %1$s。</string>
     <string name="cameras_fixed_id">使用已保存的控制器 ID 连接</string>
     <string name="cameras_recover_id">从 SnapBridge 恢复控制器 ID</string>
     <string name="cameras_recover_id_hint">只有之前用 SnapBridge 连接过这台相机时才需要。</string>
@@ -359,6 +363,7 @@
     <string name="details_controller_id">控制器 ID</string>
     <string name="details_controller_name">控制器名称</string>
     <string name="details_bluetooth_address">蓝牙地址</string>
+    <string name="details_device_name">设备名称</string>
     <string name="details_unknown">暂无</string>
     <string name="details_copied">已复制</string>
 
@@ -399,6 +404,7 @@
     <string name="events_title">最近事件：</string>
     <string name="events_empty">暂无事件</string>
     <string name="cd_more">更多</string>
+    <string name="cd_edit_alias">编辑昵称</string>
     <string name="cd_back">返回</string>
     <string name="battery_exempt">电池优化：已豁免（可在后台运行）</string>
     <string name="battery_not_exempt">电池优化：未豁免，点按以允许后台运行</string>
@@ -439,6 +445,7 @@
     <string name="log_removed_startup_default">已取消 %1$s 的启动默认设置</string>
     <string name="log_set_startup_default">已把 %1$s 设为启动默认</string>
     <string name="log_deleted_camera">已删除 %1$s</string>
+    <string name="log_camera_alias_updated">相机昵称已设为 %1$s</string>
     <string name="log_gps_sending_coords">正在发送位置（%1$.5f, %2$.5f）</string>
     <string name="log_gps_off_cannot_send">定位已关闭，无法发送 GPS</string>
     <string name="log_gps_write_timeout">GPS 写入超时，等待重新连接</string>

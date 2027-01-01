@@ -67,7 +67,7 @@ redesign logs. Screenshot references live in
 | Primary color | Dynamic color on API 31+; fallback deep teal-blue `primary #0F5A66` (light) / `#8BD2DF` (dark) |
 | Shapes | `AppShapes` 6 / 10 / 14 / 20 / 26dp; pages use 26 / 20 / 14 / 12dp + full pill |
 | Typography | `AppTypography = Typography()` (M3 Expressive scale); hierarchy from size, weight and `onSurfaceVariant` |
-| Layout | Single column, `ScreenColumn`, 20dp horizontal padding, 640dp max width, vertical scroll |
+| Layout | Single column, `ScreenColumn`, 16dp horizontal padding, 640dp max width, vertical scroll |
 | Icons | `material-icons-core` + `Glyphs.kt` (`CameraGlyph`, `ClockGlyph`, `BatteryGlyph`, `BluetoothGlyph`); no extended icon pack |
 | Feedback | `AppLoadingIndicator` (M3 Expressive `LoadingIndicator`), `StatusPill`, `CenteredMessage`, `BackgroundBanner` |
 | Overlays | `ModalBottomSheet` for Camera details; `DropdownMenu` for per-camera actions; `AlertDialog` for destructive confirmation |

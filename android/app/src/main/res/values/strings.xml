@@ -162,6 +162,10 @@
     <string name="cameras_stop_auto_short">Stop auto</string>
     <string name="cameras_remove_default">Stop connecting automatically</string>
     <string name="cameras_forget">Forget</string>
+    <string name="cameras_edit_alias">Edit nickname</string>
+    <string name="camera_alias_title">Edit nickname</string>
+    <string name="camera_alias_label">Nickname</string>
+    <string name="camera_alias_support">Leave blank to show %1$s.</string>
     <string name="cameras_fixed_id">Connect with saved controller ID</string>
     <string name="cameras_recover_id">Recover controller ID from SnapBridge</string>
     <string name="cameras_recover_id_hint">Only needed if SnapBridge was used with this camera before.</string>
@@ -361,6 +365,7 @@
     <string name="details_controller_id">Controller ID</string>
     <string name="details_controller_name">Controller name</string>
     <string name="details_bluetooth_address">Bluetooth address</string>
+    <string name="details_device_name">Device name</string>
     <string name="details_unknown">Not available</string>
     <string name="details_copied">Copied</string>
 
@@ -401,6 +406,7 @@
     <string name="events_title">Recent events:</string>
     <string name="events_empty">No events</string>
     <string name="cd_more">More</string>
+    <string name="cd_edit_alias">Edit nickname</string>
     <string name="cd_back">Back</string>
     <string name="battery_exempt">Battery optimization: exempt (runs in background)</string>
     <string name="battery_not_exempt">Battery optimization: not exempt - tap to allow background running</string>
@@ -441,6 +447,7 @@
     <string name="log_removed_startup_default">Removed %1$s as the startup default</string>
     <string name="log_set_startup_default">Set %1$s as the startup default</string>
     <string name="log_deleted_camera">Deleted %1$s</string>
+    <string name="log_camera_alias_updated">Camera nickname set to %1$s</string>
     <string name="log_gps_sending_coords">Sending location (%1$.5f, %2$.5f)</string>
     <string name="log_gps_off_cannot_send">Location is off; cannot send GPS</string>
     <string name="log_gps_write_timeout">GPS write timed out; waiting for reconnection</string>
