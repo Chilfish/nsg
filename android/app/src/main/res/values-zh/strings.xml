@@ -79,10 +79,9 @@
     <string name="home_location_access_denied">位置权限被拒绝</string>
     <string name="home_location_access_needed">需要位置权限</string>
     <string name="home_location_approximate">仅限近似位置</string>
-    <string name="home_location_waiting_fix">正在等待更准确的定位</string>
     <string name="home_location_unavailable">位置不可用</string>
     <string name="home_location_when_connected">连接后自动共享位置</string>
-    <string name="home_location_sent">已发送到相机</string>
+    <string name="home_location_last_sent">上次发送 %1$s</string>
     <string name="home_location_sending">正在发送到相机…</string>
     <string name="home_clock_synced">相机时间与手机一致</string>
     <string name="home_clock_syncs_automatically">连接时会自动设置相机的时间。</string>
@@ -111,19 +110,6 @@
     <string name="home_empty_location_body">每张照片都带上拍摄地点</string>
     <string name="home_empty_clock_title">校准相机时间</string>
     <string name="home_empty_clock_body">照片时间始终准确</string>
-
-    <!-- Location status copy -->
-    <string name="location_hint_waiting">请尝试到室外。</string>
-    <string name="location_hint_services_disabled">请在设置中开启定位服务。</string>
-    <string name="location_hint_authorization_denied">请在设置中允许位置权限。</string>
-    <string name="location_hint_requesting_authorization">允许位置权限，才能把 GPS 发送给相机。</string>
-    <string name="location_hint_accuracy_limited">请在设置中开启精确位置。</string>
-    <string name="location_rejection_no_fix">正在等待 GPS 定位。</string>
-    <string name="location_rejection_invalid">正在等待有效的 GPS 坐标。</string>
-    <string name="location_rejection_stale">正在等待新的 GPS 定位。</string>
-    <string name="location_rejection_accuracy">正在等待精度在 %1$d 米以内的定位。</string>
-    <string name="location_rejection_altitude">正在等待相机编码范围内的有效海拔。</string>
-    <string name="location_status_failed">定位失败：%1$s</string>
 
     <!-- Lightweight key-moment hints (shown on Home) -->
     <string name="milestone_camera_on">%1$s 已开机，正在连接</string>

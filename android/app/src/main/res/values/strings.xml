@@ -79,10 +79,9 @@
     <string name="home_location_access_denied">Location access denied</string>
     <string name="home_location_access_needed">Location access needed</string>
     <string name="home_location_approximate">Approximate location only</string>
-    <string name="home_location_waiting_fix">Waiting for a better fix</string>
     <string name="home_location_unavailable">Location unavailable</string>
     <string name="home_location_when_connected">Location is shared while connected</string>
-    <string name="home_location_sent">Sent to camera</string>
+    <string name="home_location_last_sent">Last sent %1$s</string>
     <string name="home_location_sending">Sending to camera…</string>
     <string name="home_clock_synced">Camera clock matches your phone</string>
     <string name="home_clock_syncs_automatically">The camera’s clock is set automatically when it connects.</string>
@@ -111,19 +110,6 @@
     <string name="home_empty_location_body">Every photo carries where you were</string>
     <string name="home_empty_clock_title">Sets the camera clock</string>
     <string name="home_empty_clock_body">Keeps timestamps in sync</string>
-
-    <!-- Location status copy -->
-    <string name="location_hint_waiting">Try moving outdoors.</string>
-    <string name="location_hint_services_disabled">Turn on Location Services in Settings.</string>
-    <string name="location_hint_authorization_denied">Allow location access in Settings.</string>
-    <string name="location_hint_requesting_authorization">Allow location access to send GPS to your camera.</string>
-    <string name="location_hint_accuracy_limited">Enable Precise Location in Settings.</string>
-    <string name="location_rejection_no_fix">Waiting for a GPS fix.</string>
-    <string name="location_rejection_invalid">Waiting for valid GPS coordinates.</string>
-    <string name="location_rejection_stale">Waiting for a fresh GPS fix.</string>
-    <string name="location_rejection_accuracy">Waiting for horizontal accuracy within %1$d m.</string>
-    <string name="location_rejection_altitude">Waiting for a valid altitude within the camera\'s encoding range.</string>
-    <string name="location_status_failed">Location failed: %1$s</string>
 
     <!-- Lightweight key-moment hints (shown on Home) -->
     <string name="milestone_camera_on">%1$s is on — connecting</string>

@@ -94,6 +94,51 @@ class LocationQualityTest {
     }
 
     @Test
+    fun staleFixIsAcceptedWhenFreshnessIsNotRequired() {
+        val stale = fix(timestampMs = now - LocationQuality.MAX_FIX_AGE_MS - 1)
+        assertEquals(LocationQuality.Rejection.Stale, LocationQuality.rejection(stale, now))
+        assertNull(LocationQuality.rejection(stale, now, requireFresh = false))
+
+        assertEquals(
+            LocationQuality.Rejection.InvalidCoordinates,
+            LocationQuality.rejection(fix(latitude = 90.1, timestampMs = 0L), now, requireFresh = false)
+        )
+        assertEquals(
+            LocationQuality.Rejection.AccuracyTooLow(20),
+            LocationQuality.rejection(
+                fix(horizontalAccuracyMeters = 30f, timestampMs = 0L),
+                now,
+                requireFresh = false
+            )
+        )
+        assertEquals(
+            LocationQuality.Rejection.Altitude,
+            LocationQuality.rejection(
+                fix(altitudeMeters = 100_000.0, timestampMs = 0L),
+                now,
+                requireFresh = false
+            )
+        )
+        assertNull(
+            LocationQuality.rejection(
+                fix(horizontalAccuracyMeters = 30f, timestampMs = 0L),
+                now,
+                requireFresh = false,
+                checkAccuracy = false
+            )
+        )
+        assertEquals(
+            LocationQuality.Rejection.AccuracyTooLow(20),
+            LocationQuality.rejection(
+                fix(horizontalAccuracyMeters = Float.NaN, timestampMs = 0L),
+                now,
+                requireFresh = false,
+                checkAccuracy = false
+            )
+        )
+    }
+
+    @Test
     fun horizontalAccuracyRespectsDefaultThreshold() {
         assertNull(LocationQuality.rejection(fix(horizontalAccuracyMeters = 0f), now))
         assertNull(
@@ -147,8 +192,7 @@ class LocationQualityTest {
             fix(altitudeMeters = 65536.0),
             fix(altitudeMeters = -65536.0),
             fix(altitudeMeters = Double.NaN),
-            fix(altitudeMeters = Double.NEGATIVE_INFINITY),
-            fix(altitudeMeters = null)
+            fix(altitudeMeters = Double.NEGATIVE_INFINITY)
         ).forEach { candidate ->
             assertEquals(
                 LocationQuality.Rejection.Altitude,
@@ -157,6 +201,12 @@ class LocationQualityTest {
         }
         assertNull(LocationQuality.rejection(fix(altitudeMeters = -65535.0), now))
         assertNull(LocationQuality.rejection(fix(altitudeMeters = 65535.0), now))
+    }
+
+    @Test
+    fun missingAltitudeIsAcceptedAndEncodedAsSeaLevel() {
+        assertNull(LocationQuality.rejection(fix(altitudeMeters = null), now))
+        assertNull(LocationQuality.rejection(fix(altitudeMeters = null, verticalAccuracyMeters = null), now))
     }
 
     @Test
@@ -190,6 +240,25 @@ class LocationQualityTest {
                 listOf(tooCoarse, staleAndPrecise),
                 now,
                 20
+            ) { it }
+        )
+        assertEquals(
+            staleAndPrecise,
+            LocationQuality.selectBestUsable(
+                listOf(usableCoarse, staleAndPrecise, tooCoarse),
+                now,
+                20,
+                requireFresh = false
+            ) { it }
+        )
+        assertEquals(
+            usableCoarse,
+            LocationQuality.selectBestUsable(
+                listOf(tooCoarse, usableCoarse),
+                now,
+                20,
+                requireFresh = false,
+                checkAccuracy = false
             ) { it }
         )
     }
