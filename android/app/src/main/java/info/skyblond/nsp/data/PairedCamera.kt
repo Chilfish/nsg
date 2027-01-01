@@ -7,7 +7,7 @@ import org.json.JSONObject
  * [address] is the last-known BLE address; because the camera uses a random BLE address that
  * can change between sessions, the app scans for the camera by [name] when reconnecting.
  * [classicAddress] is the camera's classic Bluetooth address we bonded with (the camera keeps
- * its own advertised name in the system bond list, e.g. "Z_30_0000000"); optional for old
+ * its own advertised name in the system bond list, e.g. "Mock_Camera_0001"); optional for old
  * records.
  */
 data class PairedCamera(
@@ -17,7 +17,9 @@ data class PairedCamera(
     val device: Long,
     val nonce: Long,
     val controllerName: String,
-    val classicAddress: String? = null
+    val classicAddress: String? = null,
+    /** Serial number reported by the camera in handshake stage 4, when known. */
+    val serial: String? = null
 ) {
     fun toJson(): String = JSONObject().apply {
         put("name", name)
@@ -27,6 +29,7 @@ data class PairedCamera(
         put("nonce", nonce)
         put("controllerName", controllerName)
         if (classicAddress != null) put("classicAddress", classicAddress)
+        if (serial != null) put("serial", serial)
     }.toString()
 
     companion object {
@@ -39,7 +42,8 @@ data class PairedCamera(
                 device = obj.getLong("device"),
                 nonce = obj.getLong("nonce"),
                 controllerName = obj.getString("controllerName"),
-                classicAddress = obj.optString("classicAddress", "").takeIf { it.isNotBlank() }
+                classicAddress = obj.optString("classicAddress", "").takeIf { it.isNotBlank() },
+                serial = obj.optString("serial", "").takeIf { it.isNotBlank() }
             )
         }
     }

@@ -31,7 +31,7 @@ object NotificationHelper {
         }
     }
 
-    fun build(context: Context, statusText: String): Notification {
+    fun build(context: Context, statusText: String, detailText: String? = null): Notification {
         val contentIntent = PendingIntent.getActivity(
             context,
             0,
@@ -49,17 +49,22 @@ object NotificationHelper {
             PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(context, CHANNEL_ID)
-            .setContentTitle(context.getString(R.string.app_name))
-            .setContentText(statusText)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(statusText)
+            .setContentText(detailText)
+            .setSmallIcon(R.drawable.ic_stat_location)
             .setContentIntent(contentIntent)
-            .addAction(R.drawable.ic_launcher_foreground, context.getString(R.string.action_disconnect), disconnectIntent)
+            .addAction(
+                R.drawable.ic_stat_location,
+                context.getString(R.string.action_disconnect),
+                disconnectIntent
+            )
             .setOngoing(true)
+            .setSilent(true)
             .build()
     }
 
-    fun update(context: Context, statusText: String) {
+    fun update(context: Context, statusText: String, detailText: String? = null) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.notify(NOTIFICATION_ID, build(context, statusText))
+        manager.notify(NOTIFICATION_ID, build(context, statusText, detailText))
     }
 }

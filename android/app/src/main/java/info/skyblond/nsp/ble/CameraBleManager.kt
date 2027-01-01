@@ -137,6 +137,34 @@ class CameraBleManager(
 
     fun writeGeo(bytes: ByteArray) = writeCharacteristic(GEO_UUID, bytes, "GEO")
 
+    fun writeTime(bytes: ByteArray) = writeCharacteristic(TIME_UUID, bytes, "TIME")
+
+    /**
+     * Best-effort read of camera identity over GATT: the standard Device Information service
+     * (model string, battery level) and whether the Nikon service advertises a push channel
+     * (NOT2, 0x200A). Any missing characteristic is simply skipped; this never errors out.
+     */
+    fun readCameraInfo() {
+        val gatt = this.gatt ?: return
+        val nikon = gatt.getService(SERVICE_UUID)
+        val supportsPush = nikon?.getCharacteristic(NOT2_UUID) != null
+
+        val dis = gatt.getService(DIS_SERVICE_UUID)
+        val modelChar = dis?.getCharacteristic(DIS_MODEL_UUID)
+        val batteryChar = dis?.getCharacteristic(DIS_BATTERY_UUID)
+
+        val model: String? = modelChar?.let { c ->
+            val bytes = c.value
+            if (bytes != null && bytes.isNotEmpty()) String(bytes, Charsets.UTF_8).trim().takeIf { it.isNotEmpty() } else null
+        }
+        val battery = batteryChar?.let { c ->
+            val v = c.value?.firstOrNull()?.toInt()?.and(0xFF)
+            if (v != null && v in 0..100) v else null
+        }
+        Log.i(TAG, "Camera info: model=$model battery=$battery push=$supportsPush")
+        listener.onEvent(BleEvent.CameraInfoRead(CameraInfo(model = model, batteryPercent = battery, supportsCameraPush = supportsPush)))
+    }
+
     private fun writeCharacteristic(uuid: UUID, data: ByteArray, label: String) {
         val gatt = this.gatt ?: run {
             emitError("Cannot write $label: gatt is null")
@@ -417,6 +445,11 @@ class CameraBleManager(
         val NOT1_UUID = UUID.fromString("00002008-3dd4-4255-8d62-6dc7b9bd5561")
         val ID_UUID = UUID.fromString("00002002-3dd4-4255-8d62-6dc7b9bd5561")
         val GEO_UUID = UUID.fromString("00002007-3dd4-4255-8d62-6dc7b9bd5561")
+        val TIME_UUID = UUID.fromString("00002006-3dd4-4255-8d62-6dc7b9bd5561")
+        val NOT2_UUID = UUID.fromString("0000200a-3dd4-4255-8d62-6dc7b9bd5561")
+        val DIS_SERVICE_UUID = UUID.fromString("0000180a-0000-1000-8000-00805f9b34fb")
+        val DIS_MODEL_UUID = UUID.fromString("00002a24-0000-1000-8000-00805f9b34fb")
+        val DIS_BATTERY_UUID = UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb")
         val CCCD_UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
     }
 }

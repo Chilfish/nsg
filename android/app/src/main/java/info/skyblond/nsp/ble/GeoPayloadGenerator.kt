@@ -21,6 +21,9 @@ object GeoPayloadGenerator {
     fun build(latitude: Double, longitude: Double, altitude: Double, timestamp: ZonedDateTime): ByteArray {
         val latCoord = decimalToNikon(latitude, 'N', 'S')
         val lonCoord = decimalToNikon(longitude, 'E', 'W')
+        // The camera compares the embedded time against its own (UTC) clock and rejects
+        // the write with ATT 0x80 when they drift. Always encode UTC here.
+        val utc = timestamp.withZoneSameInstant(ZoneOffset.UTC)
 
         val buffer = ByteBuffer.allocate(41).order(ByteOrder.LITTLE_ENDIAN)
         buffer.putShort(HEADER)
@@ -39,13 +42,13 @@ object GeoPayloadGenerator {
         val altitudeRef = if (altitude < 0.0 && altitudeMeters > 0) 'M' else 'P'
         buffer.put(altitudeRef.code.toByte())
         buffer.putShort(altitudeMeters.toShort())
-        // Embedded 7-byte time: year LE, month, day, hour, minute, second
-        buffer.putShort(timestamp.year.toShort())
-        buffer.put(timestamp.monthValue.toByte())
-        buffer.put(timestamp.dayOfMonth.toByte())
-        buffer.put(timestamp.hour.toByte())
-        buffer.put(timestamp.minute.toByte())
-        buffer.put(timestamp.second.toByte())
+        // Embedded 7-byte time: year LE, month, day, hour, minute, second (UTC)
+        buffer.putShort(utc.year.toShort())
+        buffer.put(utc.monthValue.toByte())
+        buffer.put(utc.dayOfMonth.toByte())
+        buffer.put(utc.hour.toByte())
+        buffer.put(utc.minute.toByte())
+        buffer.put(utc.second.toByte())
         buffer.put(0.toByte()) // subseconds
         buffer.put(0x01.toByte()) // valid
         buffer.put("WGS-84".toByteArray(Charsets.US_ASCII))

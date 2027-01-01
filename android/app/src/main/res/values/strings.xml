@@ -11,8 +11,219 @@
     <string name="action_unset_default">Unset Default</string>
     <string name="action_set_default">Set Default</string>
     <string name="action_auto_extract_id">Auto Extract ID</string>
+    <string name="action_ok">OK</string>
+    <string name="action_save">Save</string>
+    <string name="action_close">Close</string>
 
-    <!-- Connection states -->
+    <!-- Permissions / Bluetooth gate -->
+    <string name="permission_title">Let’s get you set up</string>
+    <string name="permission_rationale">Nikon Smart GPS needs Bluetooth and location access to find your camera and send it where you are. Nothing leaves your phone.</string>
+    <string name="permission_grant">Continue</string>
+    <string name="permission_denied_title">Access is needed</string>
+    <string name="permission_denied_message">Allow Bluetooth and location in Settings so the app can find your camera.</string>
+    <string name="permission_open_settings">Open Settings</string>
+    <string name="bt_title">Turn on Bluetooth</string>
+    <string name="bt_required_message">Your camera talks to this phone over Bluetooth. Turn it on to continue.</string>
+    <string name="bt_enable">Turn on Bluetooth</string>
+    <string name="bt_open_settings">Bluetooth settings</string>
+
+    <!-- Notifications -->
+    <string name="notification_channel_name">Camera connection</string>
+    <string name="notification_channel_description">Shows the connection to your Nikon camera</string>
+    <string name="notif_waiting_for_camera">Waiting for your camera</string>
+    <string name="notif_connected_to">Connected to %1$s</string>
+    <string name="notif_sending_location">Sending location to %1$s</string>
+    <string name="notif_connecting_to">Connecting to %1$s…</string>
+    <string name="notif_syncing">Getting ready…</string>
+
+    <!-- Connection status, friendly -->
+    <string name="status_idle">Waiting for your camera</string>
+    <string name="status_waiting">Waiting for your camera</string>
+    <string name="status_standby">Camera asleep — half-press the shutter to wake it</string>
+    <string name="status_scanning">Looking for nearby cameras…</string>
+    <string name="status_connecting">Connecting to your camera…</string>
+    <string name="status_reconnecting">Reconnecting to your camera…</string>
+    <string name="status_discovering">Getting to know your camera…</string>
+    <string name="status_pairing">Pairing with your camera…</string>
+    <string name="status_bonding_confirm">Confirm the pairing request on your phone</string>
+    <string name="status_ready">Connected</string>
+    <string name="status_busy">Updating location…</string>
+    <string name="status_error_generic">Something went wrong</string>
+
+    <!-- Home -->
+    <string name="home_title">Your camera</string>
+    <string name="home_camera_connected">Connected</string>
+    <string name="home_camera_connecting">Connecting…</string>
+    <string name="home_camera_reconnecting">Reconnecting…</string>
+    <string name="home_camera_waiting">Waiting for camera</string>
+    <string name="home_camera_waiting_hint">Switch your camera on and it will connect automatically.</string>
+    <string name="home_camera_standby">Camera asleep</string>
+    <string name="home_camera_standby_hint">Half-press the shutter to wake the camera and it will connect; or tap “Wake camera” to wake it over Bluetooth (the screen stays off).</string>
+    <string name="home_wake_camera">Wake camera</string>
+    <string name="home_camera_off">Camera off</string>
+    <string name="home_no_camera_title">No camera yet</string>
+    <string name="home_no_camera_body">Pair your Nikon camera once. After that, it connects by itself whenever you turn it on.</string>
+    <string name="home_pair_camera">Pair a camera</string>
+    <string name="home_connect">Connect</string>
+    <string name="home_disconnect">Disconnect</string>
+    <string name="home_sync_now">Sync clock &amp; location</string>
+    <string name="home_sync_now_hint">Sends the phone’s time and current location right away.</string>
+    <string name="home_location_shared">Location shared</string>
+    <string name="home_location_sharing">Sharing your location</string>
+    <string name="home_location_locating">Finding your location…</string>
+    <string name="home_location_off">Location is off</string>
+    <string name="home_location_when_connected">Location is shared while connected</string>
+    <string name="home_location_last_sent">Last shared %1$s</string>
+    <string name="home_location_never_sent">Not shared yet</string>
+    <string name="home_clock_synced">Camera clock matches your phone</string>
+    <string name="home_clock_syncs_automatically">The camera’s clock is set automatically when it connects.</string>
+    <string name="home_battery_low">Camera battery %1$d%%</string>
+    <string name="home_battery">Battery %1$d%%</string>
+    <string name="home_serial">Serial %1$s</string>
+    <string name="home_settings">Settings</string>
+    <string name="home_how_it_works">How it works</string>
+    <string name="home_how_it_works_body">Pair your camera once. Keep this app in the background. Whenever you switch the camera on, it connects, sets the camera’s clock and shares where you are. While you shoot, your location stays up to date; if the camera dozes off, the app briefly wakes it over Bluetooth, then stops after a while to save battery — half-press the shutter or open the app to pick up again.</string>
+    <string name="home_error_title">Couldn’t connect</string>
+    <string name="home_error_hint">Make sure the camera is on and nearby, then try again.</string>
+    <string name="home_try_again">Try again</string>
+    <string name="home_forget_camera">Forget this camera</string>
+    <string name="home_camera_details">Camera details</string>
+    <string name="home_advanced_id">Use another controller ID…</string>
+    <string name="home_activity_title">Recent activity</string>
+
+    <!-- Lightweight key-moment hints (shown on Home) -->
+    <string name="milestone_camera_on">%1$s is on — connecting</string>
+    <string name="milestone_camera_standby">%1$s is asleep — half-press the shutter to wake it</string>
+    <string name="milestone_waking_camera">%1$s is asleep — waking it over Bluetooth…</string>
+    <string name="milestone_camera_woken">Camera woken over Bluetooth (screen stays off)</string>
+    <string name="milestone_connected">Connected to %1$s</string>
+    <string name="milestone_clock_synced">Camera clock updated</string>
+    <string name="milestone_location_sent">Location shared with camera</string>
+    <string name="milestone_disconnected">Camera disconnected — waiting for it to switch on</string>
+    <string name="milestone_paired">Camera set up: %1$s</string>
+    <string name="milestone_retrying">Couldn’t connect — will try again shortly</string>
+
+    <!-- Permission cards on home -->
+    <string name="banner_background_title">Let the app run in the background</string>
+    <string name="banner_background_body">Without this, your phone may stop the connection while the camera is in your bag.</string>
+    <string name="banner_background_action">Allow</string>
+    <string name="banner_location_title">Location permission is off</string>
+    <string name="banner_location_body">Turn on location access so the camera can record where you are.</string>
+
+    <!-- Pair flow -->
+    <string name="pair_title">Pair a camera</string>
+    <string name="pair_instructions_title">On your camera</string>
+    <string name="pair_instructions_body">Open Connect to smart device → Pairing (Bluetooth) → Start pairing.</string>
+    <string name="pair_searching">Looking for your camera…</string>
+    <string name="pair_searching_hint">Keep the camera near your phone with the pairing screen open.</string>
+    <string name="pair_found_title">Choose your camera</string>
+    <string name="pair_found_hint">Tap the camera shown on its screen.</string>
+    <string name="pair_not_found">No camera found</string>
+    <string name="pair_not_found_hint">Make sure the camera is in pairing mode, then search again.</string>
+    <string name="pair_search_again">Search again</string>
+    <string name="pair_already_paired_hint">Already set up</string>
+    <string name="pair_progress_title">Setting up your camera</string>
+    <string name="pair_progress_pairing">Pairing over Bluetooth…</string>
+    <string name="pair_progress_bonding">Confirm the request on your phone</string>
+    <string name="pair_progress_bonding_hint">Your phone may ask you to confirm a pairing code. Tap Pair.</string>
+    <string name="pair_success_title">You’re all set</string>
+    <string name="pair_success_body">%1$s is ready. It will connect automatically whenever you switch it on.</string>
+    <string name="pair_success_done">Done</string>
+    <string name="pair_error_title">Couldn’t set up the camera</string>
+    <string name="pair_error_body">Put the camera back in pairing mode and try again.</string>
+
+    <!-- Cameras list (manage) -->
+    <string name="cameras_title">Cameras</string>
+    <string name="cameras_add">Add camera</string>
+    <string name="cameras_default_badge">Connects automatically</string>
+    <string name="cameras_connect_now">Connect now</string>
+    <string name="cameras_make_default">Make automatic</string>
+    <string name="cameras_remove_default">Stop connecting automatically</string>
+    <string name="cameras_forget">Forget</string>
+    <string name="cameras_fixed_id">Connect with saved controller ID</string>
+    <string name="cameras_recover_id">Recover controller ID from SnapBridge</string>
+    <string name="cameras_recover_id_hint">Only needed if SnapBridge was used with this camera before.</string>
+    <string name="cameras_empty">No cameras paired yet.</string>
+    <string name="cameras_forget_title">Forget %1$s?</string>
+    <string name="cameras_forget_body">You’ll need to pair it again to use it with this app. The camera may still remember this phone until you remove it in the camera menu.</string>
+    <string name="cameras_forget_confirm">Forget</string>
+    <string name="cameras_reset_pairing">Reset pairing</string>
+    <string name="cameras_reset_pairing_title">Reset pairing?</string>
+    <string name="cameras_reset_pairing_body">Removes the saved camera and its Bluetooth pairing so you can start over. You can pair it again right away.</string>
+    <string name="cameras_reset_pairing_confirm">Reset</string>
+    <string name="cameras_serial">Serial %1$s</string>
+    <string name="cameras_controller_id">Controller ID 0x%1$08X</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_camera">Connection &amp; sync</string>
+    <string name="settings_section_location">Location</string>
+    <string name="settings_section_background">Background</string>
+    <string name="settings_section_about">About</string>
+    <string name="settings_auto_connect_title">Connect automatically</string>
+    <string name="settings_auto_connect_body">Connect as soon as your camera is switched on</string>
+    <string name="settings_sync_clock_title">Set camera clock</string>
+    <string name="settings_sync_clock_body">Keep the camera’s time in step with your phone</string>
+    <string name="settings_location_refresh_title">Location updates</string>
+    <string name="settings_location_refresh_body">How often the camera gets your location while connected</string>
+    <string name="settings_location_refresh_power_saver">Power saver</string>
+    <string name="settings_location_refresh_balanced">Balanced</string>
+    <string name="settings_location_refresh_realtime">Realtime</string>
+    <string name="settings_location_refresh_power_saver_desc">On connect, then every 5 minutes</string>
+    <string name="settings_location_refresh_balanced_desc">About every minute, or when you move</string>
+    <string name="settings_location_refresh_realtime_desc">Every 15 seconds while you move</string>
+    <string name="settings_default_camera_title">Preferred camera</string>
+    <string name="settings_default_camera_body">Used when you have more than one camera</string>
+    <string name="settings_background_title">Allow background running</string>
+    <string name="settings_background_on">Allowed</string>
+    <string name="settings_background_off">Not allowed</string>
+    <string name="settings_background_body">Keeps the connection alive while the app is in the background</string>
+    <string name="settings_location_title">Location access</string>
+    <string name="settings_location_granted">Allowed</string>
+    <string name="settings_location_denied">Not allowed</string>
+    <string name="settings_notifications_title">Notifications</string>
+    <string name="settings_notifications_granted">Allowed</string>
+    <string name="settings_notifications_denied">Not allowed</string>
+    <string name="settings_advanced_title">Advanced</string>
+    <string name="settings_advanced_body">Only for troubleshooting with another controller ID</string>
+    <string name="settings_controller_name_title">Controller name</string>
+    <string name="settings_controller_name_body">Shown to the camera as the phone’s name</string>
+    <string name="settings_controller_name_placeholder">Default: nsg-poc</string>
+    <string name="settings_controller_name_support">Letters and numbers only, up to 32 characters. Leave empty to use the default.</string>
+    <string name="settings_fixed_id_title">Controller ID</string>
+    <string name="settings_fixed_id_body">A saved identity the camera already trusts</string>
+    <string name="settings_fixed_id_placeholder">For example 445D4B24</string>
+    <string name="settings_fixed_id_support">8 or 16 hex digits. Only change this if you already know the ID.</string>
+    <string name="settings_about_title">About</string>
+    <string name="settings_about_body">Nikon Smart GPS %1$s</string>
+    <string name="settings_about_text">Shares your phone’s location and clock with Nikon cameras over Bluetooth. Works entirely on the phone.</string>
+
+    <!-- Camera details sheet -->
+    <string name="details_title">Camera details</string>
+    <string name="details_model">Model</string>
+    <string name="details_serial">Serial number</string>
+    <string name="details_battery">Battery</string>
+    <string name="details_controller_id">Controller ID</string>
+    <string name="details_controller_name">Controller name</string>
+    <string name="details_bluetooth_address">Bluetooth address</string>
+    <string name="details_unknown">Not available</string>
+    <string name="details_copied">Copied</string>
+
+    <!-- Camera dialogs (legacy keys used by CameraDialogs.kt) -->
+    <string name="dialog_select_camera_to_pair">Select camera to pair</string>
+    <string name="dialog_no_camera_found">No camera found. Make sure the camera is in pairing mode.</string>
+    <string name="dialog_already_paired_hint">Already paired; select to switch</string>
+    <string name="dialog_select_saved_camera">Select a saved camera</string>
+    <string name="dialog_no_saved_cameras">No saved cameras yet. Pair one first.</string>
+    <string name="default_at_startup">✓ Default at startup</string>
+    <string name="dialog_delete_camera_title">Delete camera</string>
+    <string name="dialog_delete_camera_message">Delete %1$s? You will need to pair again to reconnect.</string>
+    <plurals name="dialog_saved_count_hint">
+        <item quantity="one">%1$d camera saved. Use \"Set Default\" to pick the auto-connect camera at startup; \"Delete\" removes it.</item>
+        <item quantity="other">%1$d cameras saved. Use \"Set Default\" to pick the auto-connect camera at startup; \"Delete\" removes it.</item>
+    </plurals>
+
+    <!-- Legacy status labels still referenced by code -->
     <string name="state_idle">Idle</string>
     <string name="state_scanning">Scanning...</string>
     <string name="state_connecting">Connecting...</string>
@@ -22,19 +233,6 @@
     <string name="state_ready">Ready</string>
     <string name="state_busy">Busy</string>
     <string name="state_error_prefix">"Error: "</string>
-
-    <!-- Permissions / Bluetooth gate -->
-    <string name="permission_rationale">This app needs Bluetooth and location permissions to scan for and connect to your Nikon camera.</string>
-    <string name="permission_grant">Grant permissions</string>
-    <string name="bt_required_message">Bluetooth is required to connect to the camera.</string>
-    <string name="bt_enable">Enable Bluetooth</string>
-    <string name="bt_open_settings">Open Bluetooth settings</string>
-
-    <!-- Notifications -->
-    <string name="notification_channel_name">Camera connection</string>
-    <string name="notification_channel_description">Keeps the connection to your Nikon camera</string>
-
-    <!-- Main screen -->
     <string name="btn_pair_new_camera">Pair New Camera</string>
     <string name="btn_connect_saved">Connect Saved</string>
     <string name="btn_send_gps">Send GPS</string>
@@ -51,8 +249,6 @@
     <string name="cd_back">Back</string>
     <string name="battery_exempt">Battery optimization: exempt (runs in background)</string>
     <string name="battery_not_exempt">Battery optimization: not exempt - tap to allow background running</string>
-
-    <!-- Advanced settings -->
     <string name="menu_advanced_settings_hint">Advanced settings (no changes needed)</string>
     <string name="advanced_settings_title">Advanced Settings</string>
     <string name="advanced_settings_description">These are usually fine as-is; only adjust after switching SnapBridge devices or re-extracting the ID.</string>
@@ -62,31 +258,30 @@
     <string name="fixed_device_id_label">Fixed device ID (optional, 8 or 16 hex)</string>
     <string name="fixed_device_id_placeholder">e.g. 445D4B24 or 445D4B24981064F7; 16 hex = device+nonce</string>
     <string name="fixed_device_id_support">Enter SnapBridge\'s full ID (16 hex = device+nonce) to switch seamlessly; 8 hex fixes only the device ID</string>
+    <string name="action_reset_pairing">Unpair</string>
+    <string name="action_reset_pairing_short">Reset pairing</string>
+    <string name="dialog_reset_pairing_title">Reset pairing?</string>
+    <string name="dialog_reset_pairing_message">Removes the saved camera and its Bluetooth pairing so you can pair from scratch. The camera may keep its old record until you pair again in its menu.</string>
+    <string name="action_connect_fixed_id">Connect with fixed ID</string>
 
-    <!-- Camera dialogs -->
-    <string name="dialog_select_camera_to_pair">Select camera to pair</string>
-    <string name="dialog_no_camera_found">No camera found. Make sure the camera is in pairing mode.</string>
-    <string name="dialog_already_paired_hint">Already paired; select to switch</string>
-    <string name="dialog_select_saved_camera">Select a saved camera</string>
-    <string name="dialog_no_saved_cameras">No saved cameras yet. Pair one first.</string>
-    <string name="default_at_startup">✓ Default at startup</string>
-    <string name="dialog_delete_camera_title">Delete camera</string>
-    <string name="dialog_delete_camera_message">Delete %1$s? You will need to pair again to reconnect.</string>
-    <plurals name="dialog_saved_count_hint">
-        <item quantity="one">%1$d camera saved. Use \"Set Default\" to pick the auto-connect camera at startup; \"Delete\" removes it.</item>
-        <item quantity="other">%1$d cameras saved. Use \"Set Default\" to pick the auto-connect camera at startup; \"Delete\" removes it.</item>
-    </plurals>
-
-    <!-- Service logs -->
+    <!-- Service / UI log messages (also shown in the diagnostics sheet) -->
     <string name="log_not_ready_cannot_send_gps">Not ready - cannot send GPS</string>
-    <string name="log_gps_sent_manually">GPS sent manually</string>
-    <string name="log_no_fix_sending_fallback">No fix yet; sending fallback data</string>
+    <string name="gps_sent_manually">Location sent</string>
+    <string name="gps_sent_fallback_no_fix">No location yet; sent a placeholder</string>
+    <string name="log_time_synced">Camera clock set to phone time</string>
+    <string name="log_not_ready_cannot_sync">Not connected - cannot sync clock</string>
+    <string name="camera_found_connecting">%1$s is on - connecting…</string>
+    <string name="camera_waking_over_bluetooth">%1$s is asleep - waking it over Bluetooth…</string>
+    <string name="log_camera_in_standby">%1$s is asleep; waiting for wake</string>
+    <string name="log_waking_camera_retry">Camera woke up - reconnecting…</string>
+    <string name="log_camera_wake_failed">Couldn’t wake the camera after several tries; waiting for it to wake</string>
+    <string name="log_watching_for_camera">Waiting for %1$s to switch on</string>
     <string name="log_removed_startup_default">Removed %1$s as the startup default</string>
     <string name="log_set_startup_default">Set %1$s as the startup default</string>
     <string name="log_deleted_camera">Deleted %1$s</string>
-    <string name="log_gps_sent_coords">GPS sent (%1$.5f, %2$.5f)</string>
+    <string name="log_gps_sent_coords">Location sent (%1$.5f, %2$.5f)</string>
     <string name="log_gps_write_timeout">GPS write timed out; back to ready</string>
-    <string name="log_gps_write_success">GPS sent</string>
+    <string name="log_gps_write_success">Location sent</string>
     <string name="log_no_location_source">No location source available</string>
     <string name="log_location_tracking_enabled">Location tracking enabled (battery saver)</string>
     <string name="log_missing_location_permission">Missing location permission; cannot get GPS</string>
@@ -166,17 +361,13 @@
     <string name="log_camera_disconnected_reconnecting">Camera disconnected; scanning to reconnect...</string>
     <string name="log_bluetooth_off">Bluetooth is off; turn it on to connect</string>
     <string name="error_bluetooth_off">Bluetooth is turned off</string>
+    <string name="error_camera_not_found">Camera not found. Make sure it is switched on and nearby.</string>
     <string name="log_pairing_stage_timeout">Camera did not respond to the handshake in time</string>
     <string name="log_subscription_failed_retry">Enabling notifications failed (status=%1$d); retrying connection (%2$d/%3$d)</string>
     <string name="log_switching_to_classic_bond">Camera not yet bonded over classic Bluetooth; switching to system pairing...</string>
     <string name="log_reset_pairing_bond_removed">Removed previous Bluetooth pairing with %1$s; choose the camera again to re-pair</string>
     <string name="log_reset_pairing_no_bond">No Bluetooth pairing found for %1$s</string>
-    <string name="action_reset_pairing">Unpair</string>
     <string name="log_camera_not_in_pairing_mode">Camera %1$s was not advertising for pairing. Put it in pairing mode (Smartphone connection) and try again</string>
-    <string name="action_reset_pairing_short">Reset pairing</string>
-    <string name="dialog_reset_pairing_title">Reset pairing?</string>
-    <string name="dialog_reset_pairing_message">Removes the saved camera and its Bluetooth pairing so you can pair from scratch. The camera may keep its old record until you pair again in its menu.</string>
     <string name="log_fixed_identity_invalid">No valid fixed device ID (8 or 16 hex digits); set it in Advanced settings</string>
     <string name="log_fixed_identity_connected">Connected with the fixed device ID (not saved; add it via Connect saved next time)</string>
-    <string name="action_connect_fixed_id">Connect with fixed ID</string>
 </resources>

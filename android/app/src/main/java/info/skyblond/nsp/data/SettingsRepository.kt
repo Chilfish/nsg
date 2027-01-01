@@ -131,6 +131,28 @@ class SettingsRepository(context: Context) {
         store(current)
     }
 
+    /** Auto-connect to the saved camera as soon as it is switched on. */
+    fun autoConnectEnabled(): Boolean = prefs.getBoolean(KEY_AUTO_CONNECT, true)
+
+    fun setAutoConnectEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_CONNECT, enabled).apply()
+    }
+
+    /** Push the phone clock to the camera on every connection. */
+    fun syncClockEnabled(): Boolean = prefs.getBoolean(KEY_SYNC_CLOCK, true)
+
+    fun setSyncClockEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SYNC_CLOCK, enabled).apply()
+    }
+
+    /** User-chosen location refresh cadence while the camera is connected. */
+    fun locationRefreshMode(): LocationRefreshMode =
+        LocationRefreshMode.fromStorage(prefs.getString(KEY_LOCATION_REFRESH, null))
+
+    fun setLocationRefreshMode(mode: LocationRefreshMode) {
+        prefs.edit().putString(KEY_LOCATION_REFRESH, mode.storageValue).apply()
+    }
+
     private fun store(cameras: List<PairedCamera>) {
         prefs.edit()
             .putStringSet(KEY_CAMERAS, cameras.map { it.toJson() }.toSet())
@@ -142,6 +164,9 @@ class SettingsRepository(context: Context) {
         private const val KEY_CAMERAS = "paired_cameras"
         private const val KEY_LAST_USED = "last_used_camera"
         private const val KEY_DEFAULT_CONNECT = "default_connect_camera"
+        private const val KEY_AUTO_CONNECT = "auto_connect"
+        private const val KEY_SYNC_CLOCK = "sync_clock"
+        private const val KEY_LOCATION_REFRESH = "location_refresh_mode"
         private const val KEY_SPOOF_NAME = "spoof_controller_name"
         private const val KEY_FIXED_DEVICE_ID = "fixed_device_id"
         private const val KEY_SPOOF_ADAPTER = "spoof_controller_adapter"

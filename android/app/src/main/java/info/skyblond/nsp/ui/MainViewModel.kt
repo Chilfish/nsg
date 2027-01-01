@@ -10,11 +10,15 @@ import android.os.IBinder
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import info.skyblond.nsp.ble.CameraInfo
 import info.skyblond.nsp.data.DiscoveredCamera
+import info.skyblond.nsp.data.LocationRefreshMode
 import info.skyblond.nsp.data.PairedCamera
+import info.skyblond.nsp.data.SettingsRepository
+import info.skyblond.nsp.service.ActivityEvent
 import info.skyblond.nsp.service.CameraConnectionService
-import info.skyblond.nsp.service.GpsState
 import info.skyblond.nsp.service.ConnectionState
+import info.skyblond.nsp.service.GpsState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,6 +29,8 @@ import kotlinx.coroutines.flow.update
 
 @SuppressLint("StaticFieldLeak")
 class MainViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val settingsRepository = SettingsRepository(application)
 
     private var service: CameraConnectionService? = null
 
@@ -40,6 +46,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             service = localBinder.service
             _uiState.update { it.copy(serviceBound = true) }
             collectServiceData()
+            // Returning to the app is a strong signal that the user is about to shoot:
+            // let the service wake a sleeping camera right away.
+            service?.onAppForeground()
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
@@ -47,6 +56,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(serviceBound = false) }
             serviceJobs.forEach { it.cancel() }
             serviceJobs.clear()
+        }
+    }
+
+    init {
+        loadSettings()
+    }
+
+    private fun loadSettings() {
+        _uiState.update {
+            it.copy(
+                autoConnect = settingsRepository.autoConnectEnabled(),
+                syncClock = settingsRepository.syncClockEnabled(),
+                spoofName = settingsRepository.spoofControllerName() ?: "",
+                fixedDeviceId = settingsRepository.fixedDeviceIdRaw() ?: "",
+                locationRefreshMode = settingsRepository.locationRefreshMode()
+            )
         }
     }
 
@@ -109,6 +134,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .onEach { gps -> _uiState.update { it.copy(gpsState = gps) } }
             .launchIn(viewModelScope)
             .also { serviceJobs.add(it) }
+
+        svc.cameraInfo
+            .onEach { info -> _uiState.update { it.copy(cameraInfo = info) } }
+            .launchIn(viewModelScope)
+            .also { serviceJobs.add(it) }
+
+        svc.activeCameraName
+            .onEach { name -> _uiState.update { it.copy(activeCameraName = name) } }
+            .launchIn(viewModelScope)
+            .also { serviceJobs.add(it) }
+
         svc.events
             .onEach { message ->
                 _uiState.update { state ->
@@ -118,20 +154,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             .launchIn(viewModelScope)
             .also { serviceJobs.add(it) }
+
+        svc.activityEvents
+            .onEach { events -> _uiState.update { it.copy(activityEvents = events) } }
+            .launchIn(viewModelScope)
+            .also { serviceJobs.add(it) }
     }
+
+    // -------------------------------------------------------------------------
+    // Pairing
+    // -------------------------------------------------------------------------
 
     fun onPairClicked() {
         ensureServiceStarted()
         service?.startPairingScan()
-        _uiState.update { it.copy(showDiscoveredDialog = true) }
     }
 
-    fun onConnectClicked() {
-        _uiState.update { it.copy(showSavedDialog = true) }
+    fun onPairAgainClicked() {
+        ensureServiceStarted()
+        service?.startPairingScan()
     }
 
-    fun onSendClicked() {
-        service?.sendGeoOnce()
+    fun onPairCancelled() {
+        service?.stopScan()
+    }
+
+    fun onDiscoveredCameraSelected(camera: DiscoveredCamera) {
+        service?.selectDiscoveredCamera(camera)
+    }
+
+    // -------------------------------------------------------------------------
+    // Connection
+    // -------------------------------------------------------------------------
+
+    fun onConnectClicked(camera: PairedCamera) {
+        ensureServiceStarted()
+        service?.connectToSavedCamera(camera)
     }
 
     fun onDisconnectClicked() {
@@ -139,33 +197,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         startedService = false
     }
 
-    fun onDiscoveredCameraSelected(camera: DiscoveredCamera) {
-        service?.selectDiscoveredCamera(camera)
-        _uiState.update { it.copy(showDiscoveredDialog = false) }
+    fun onSyncNowClicked() {
+        service?.syncClockNow()
     }
 
-    private fun ensureServiceStarted() {
-        if (startedService) return
-        val context = getApplication<Application>()
-        ContextCompat.startForegroundService(
-            context,
-            Intent(context, CameraConnectionService::class.java).apply {
-                action = CameraConnectionService.ACTION_KEEP_ALIVE
-            }
-        )
-        startedService = true
+    fun onSendLocationClicked() {
+        service?.sendGeoNow()
     }
 
-    fun onSavedCameraSelected(camera: PairedCamera) {
-        ensureServiceStarted()
-        service?.connectToSavedCamera(camera)
-        _uiState.update { it.copy(showSavedDialog = false) }
-    }
+    // -------------------------------------------------------------------------
+    // Cameras
+    // -------------------------------------------------------------------------
 
     fun onAutoExtractClicked(camera: PairedCamera) {
         ensureServiceStarted()
         service?.startAutoExtract(camera)
-        _uiState.update { it.copy(showSavedDialog = false) }
     }
 
     fun onSetDefaultCamera(camera: PairedCamera) {
@@ -184,16 +230,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun onConnectWithFixedIdClicked() {
         ensureServiceStarted()
         service?.connectWithFixedIdentity()
-        _uiState.update { it.copy(showSavedDialog = false) }
     }
 
-    fun onDismissDiscoveredDialog() {
-        service?.stopScan()
-        _uiState.update { it.copy(showDiscoveredDialog = false) }
+    // -------------------------------------------------------------------------
+    // Settings
+    // -------------------------------------------------------------------------
+
+    fun setAutoConnect(enabled: Boolean) {
+        settingsRepository.setAutoConnectEnabled(enabled)
+        _uiState.update { it.copy(autoConnect = enabled) }
+        service?.onAutoConnectChanged()
     }
 
-    fun onDismissSavedDialog() {
-        _uiState.update { it.copy(showSavedDialog = false) }
+    fun setSyncClock(enabled: Boolean) {
+        settingsRepository.setSyncClockEnabled(enabled)
+        _uiState.update { it.copy(syncClock = enabled) }
+    }
+
+    fun setLocationRefreshMode(mode: LocationRefreshMode) {
+        settingsRepository.setLocationRefreshMode(mode)
+        _uiState.update { it.copy(locationRefreshMode = mode) }
+        service?.onLocationRefreshChanged()
+    }
+
+    fun setSpoofName(value: String) {
+        val sanitized = value.filter { it.code < 128 }.take(32)
+        settingsRepository.setSpoofControllerName(sanitized)
+        _uiState.update { it.copy(spoofName = sanitized) }
+    }
+
+    fun setFixedDeviceId(value: String) {
+        val sanitized = value.filter { it.code < 128 }.take(16)
+        settingsRepository.setFixedDeviceId(sanitized)
+        _uiState.update { it.copy(fixedDeviceId = sanitized) }
+    }
+
+    private fun ensureServiceStarted() {
+        if (startedService) return
+        val context = getApplication<Application>()
+        ContextCompat.startForegroundService(
+            context,
+            Intent(context, CameraConnectionService::class.java).apply {
+                action = CameraConnectionService.ACTION_KEEP_ALIVE
+            }
+        )
+        startedService = true
     }
 
     data class UiState(
@@ -201,10 +282,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val connectionState: ConnectionState = ConnectionState.Idle,
         val discoveredCameras: List<DiscoveredCamera> = emptyList(),
         val savedCameras: List<PairedCamera> = emptyList(),
-        val showDiscoveredDialog: Boolean = false,
-        val showSavedDialog: Boolean = false,
         val defaultCameraName: String? = null,
+        val activeCameraName: String? = null,
+        val cameraInfo: CameraInfo = CameraInfo(),
         val lastEvents: List<String> = emptyList(),
-        val gpsState: GpsState = GpsState()
+        val activityEvents: List<ActivityEvent> = emptyList(),
+        val gpsState: GpsState = GpsState(),
+        val autoConnect: Boolean = true,
+        val syncClock: Boolean = true,
+        val locationRefreshMode: LocationRefreshMode = LocationRefreshMode.BALANCED,
+        val spoofName: String = "",
+        val fixedDeviceId: String = ""
     )
 }

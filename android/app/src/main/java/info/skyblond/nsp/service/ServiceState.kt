@@ -5,8 +5,14 @@ import info.skyblond.nsp.R
 
 sealed class ConnectionState {
     data object Idle : ConnectionState()
+    /** Calm standby: the camera is off and we are watching for it to power on. */
+    data object Waiting : ConnectionState()
+    /** The camera is powered on but asleep (screen off, Bluetooth still advertising). */
+    data object Standby : ConnectionState()
     data object Scanning : ConnectionState()
     data object Connecting : ConnectionState()
+    /** Automatic reconnect to a saved camera (not a first-time pairing). */
+    data object Reconnecting : ConnectionState()
     data object Discovering : ConnectionState()
     data object Pairing : ConnectionState()
     data object Bonding : ConnectionState()
@@ -14,18 +20,38 @@ sealed class ConnectionState {
     data object Busy : ConnectionState()
     data class Error(val reason: String) : ConnectionState()
 
+    /** Human-friendly status line, used by the notification and as a fallback label. */
     fun label(context: Context): String = when (this) {
-        is Idle -> context.getString(R.string.state_idle)
-        is Scanning -> context.getString(R.string.state_scanning)
-        is Connecting -> context.getString(R.string.state_connecting)
-        is Discovering -> context.getString(R.string.state_discovering)
-        is Pairing -> context.getString(R.string.state_pairing)
-        is Bonding -> context.getString(R.string.state_bonding)
-        is Ready -> context.getString(R.string.state_ready)
-        is Busy -> context.getString(R.string.state_busy)
-        is Error -> context.getString(R.string.state_error_prefix) + reason
+        is Idle -> context.getString(R.string.status_idle)
+        is Waiting -> context.getString(R.string.status_waiting)
+        is Standby -> context.getString(R.string.status_standby)
+        is Scanning -> context.getString(R.string.status_scanning)
+        is Connecting -> context.getString(R.string.status_connecting)
+        is Reconnecting -> context.getString(R.string.status_reconnecting)
+        is Discovering -> context.getString(R.string.status_discovering)
+        is Pairing -> context.getString(R.string.status_pairing)
+        is Bonding -> context.getString(R.string.status_bonding_confirm)
+        is Ready -> context.getString(R.string.status_ready)
+        is Busy -> context.getString(R.string.status_busy)
+        is Error -> reason
     }
+
+    val isConnected: Boolean
+        get() = this is Ready || this is Busy
+
+    val isInProgress: Boolean
+        get() = this is Scanning || this is Connecting || this is Reconnecting ||
+            this is Discovering || this is Pairing || this is Bonding
 }
+
+enum class ActivityKind { Connected, Disconnected, Location, Clock, Paired, Error, Info }
+
+/** A friendly, user-facing key moment shown in the lightweight activity card on Home. */
+data class ActivityEvent(
+    val kind: ActivityKind,
+    val text: String,
+    val time: Long = System.currentTimeMillis()
+)
 
 data class GpsState(
     val enabled: Boolean = false,
@@ -34,5 +60,7 @@ data class GpsState(
     val longitude: Double? = null,
     val accuracyMeters: Float? = null,
     val lastFixTime: Long? = null,
-    val lastSentTime: Long? = null
+    val lastSentTime: Long? = null,
+    /** Number of GEO payloads accepted by the camera in this service lifetime. */
+    val sentCount: Int = 0
 )

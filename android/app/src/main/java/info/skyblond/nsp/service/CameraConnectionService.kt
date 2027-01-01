@@ -14,17 +14,18 @@ import android.os.Binder
 import android.os.Build
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
+import info.skyblond.nsp.R
+import info.skyblond.nsp.ble.CameraInfo
 import info.skyblond.nsp.ble.GeoPayloadGenerator
 import info.skyblond.nsp.data.DiscoveredCamera
 import info.skyblond.nsp.data.PairedCamera
-import info.skyblond.nsp.R
 import info.skyblond.nsp.data.SettingsRepository
-import java.time.ZoneOffset
-import java.time.ZonedDateTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -35,40 +36,68 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
 
 private const val TAG = "CameraConnectionService"
 
 /**
  * Foreground service shell: owns the lifecycle, the observable state,
- * and location tracking. All Bluetooth pairing logic lives in
- * [NikonPairingSession].
+ * location tracking and the "camera turned on" watcher. All Bluetooth
+ * pairing logic lives in [NikonPairingSession].
+ *
+ * Typical use: the app stays in the background; the camera is switched off and on
+ * repeatedly while shooting. While idle we watch for the camera's advertisement with a
+ * low-power BLE scan (it only advertises when powered on), connect, push clock + location,
+ * and keep the location fresh at the user-chosen cadence while the camera stays connected.
+ * Failed attempts back off exponentially instead of looping.
  */
 @SuppressLint("MissingPermission")
 class CameraConnectionService : Service(), NikonPairingSession.Host {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-
     private val binder = LocalBinder()
 
     private lateinit var settingsRepository: SettingsRepository
     private lateinit var pairingSession: NikonPairingSession
+    private var availabilityScanner: CameraAvailabilityScanner? = null
 
-    private var keepAliveJob: kotlinx.coroutines.Job? = null
-    private var geoTimeoutJob: kotlinx.coroutines.Job? = null
+    private var keepAliveJob: Job? = null
+    private var reconnectJob: Job? = null
+    private var retryJob: Job? = null
 
     private var locationManager: LocationManager? = null
     private var lastLocation: Location? = null
     private var lastSentLocation: Location? = null
     private var lastSentTime: Long = 0L
+    private var pairingInProgress = false
+    private var userStopped = false
+    private var failureCount = 0
+    private var lastLostAt = 0L
+    private var lastActivityAt = 0L
+    private var autoWakeCount = 0
+    private var wakeProbeRetries = 0
+    private var pendingWake = false
+    private var locationMilestoneSentForConnection = false
+    private val lastMilestoneAt = mutableMapOf<ActivityKind, Long>()
 
     private val _state = MutableStateFlow<ConnectionState>(ConnectionState.Idle)
     val state: StateFlow<ConnectionState> = _state.asStateFlow()
 
-    private val _events = MutableSharedFlow<String>(extraBufferCapacity = 10)
+    private val _events = MutableSharedFlow<String>(extraBufferCapacity = 20)
     val events: MutableSharedFlow<String> = _events
+
+    private val _activityEvents = MutableStateFlow<List<ActivityEvent>>(emptyList())
+    val activityEvents: StateFlow<List<ActivityEvent>> = _activityEvents.asStateFlow()
 
     private val _gpsState = MutableStateFlow(GpsState())
     val gpsState: StateFlow<GpsState> = _gpsState.asStateFlow()
+
+    private val _cameraInfo = MutableStateFlow(CameraInfo())
+    val cameraInfo: StateFlow<CameraInfo> = _cameraInfo.asStateFlow()
+
+    private val _activeCameraName = MutableStateFlow<String?>(null)
+    val activeCameraName: StateFlow<String?> = _activeCameraName.asStateFlow()
 
     private val _savedCameras = MutableStateFlow<List<PairedCamera>>(emptyList())
     val savedCameras: StateFlow<List<PairedCamera>> = _savedCameras.asStateFlow()
@@ -93,12 +122,18 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         _defaultCameraName.value = settingsRepository.defaultConnectCameraName()
         refreshSavedCameras()
         NotificationHelper.createChannel(this)
+        (getSystemService(Context.BLUETOOTH_SERVICE) as? android.bluetooth.BluetoothManager)?.adapter
+            ?.bluetoothLeScanner?.let { scanner ->
+                availabilityScanner = CameraAvailabilityScanner(scanner, settingsRepository) { camera, result, advertisedId, standby ->
+                    onCameraPoweredOn(camera, result.device.address, advertisedId, standby)
+                }
+            }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == NotificationHelper.ACTION_DISCONNECT) {
+            stopWatchingForCamera()
             disconnect()
-            stopSelf()
             return START_NOT_STICKY
         }
         startForegroundCompat()
@@ -112,22 +147,16 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
-        // The service is already foreground + START_STICKY, so it survives the task swipe on its
-        // own. An explicit startService() here is a no-op while started and throws on Android 12+
-        // when the app is in the background (ForegroundServiceStartNotAllowedException), which the
-        // old catch swallowed — keep it only for pre-O where a restarted service could be killed.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            try {
-                startService(Intent(this, CameraConnectionService::class.java))
-            } catch (_: Exception) {
-            }
-        }
+        // The service is foreground + START_STICKY, so it survives the task swipe on its own.
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        availabilityScanner?.stop()
         pairingSession.dispose()
         keepAliveJob?.cancel()
+        reconnectJob?.cancel()
+        retryJob?.cancel()
         stopLocationUpdates()
         serviceScope.cancel()
     }
@@ -150,57 +179,230 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         _savedCameras.value = settingsRepository.loadSavedCameras()
     }
 
+    override fun onCameraInfo(info: CameraInfo) {
+        _cameraInfo.update { old ->
+            info.copy(
+                model = info.model ?: old.model,
+                serial = info.serial ?: old.serial,
+                batteryPercent = info.batteryPercent ?: old.batteryPercent
+            )
+        }
+        // Retro-fit the serial onto the saved record so the UI can show it after pairing.
+        val name = _activeCameraName.value
+        if (name != null && info.serial != null) {
+            val saved = settingsRepository.loadSavedCameras().firstOrNull { it.name == name }
+            if (saved != null && saved.serial != info.serial) {
+                settingsRepository.saveCamera(saved.copy(serial = info.serial))
+                refreshSavedCameras()
+            }
+        }
+    }
+
+    override fun provideLocationForSync(): Location? = lastLocation
+
     override fun onSessionReady() {
-        startLocationUpdates()
+        val wasPairing = pairingInProgress
+        val wokeFromStandby = pendingWake
+        pendingWake = false
+        wakeProbeRetries = 0
+        pairingInProgress = false
+        userStopped = false
+        failureCount = 0
+        lastLostAt = 0L
+        retryJob?.cancel()
+        retryJob = null
+        locationMilestoneSentForConnection = false
+        startLocationUpdates(sendCached = false)
+        val name = _activeCameraName.value ?: savedCameras.value.firstOrNull()?.name.orEmpty()
+        if (wokeFromStandby) {
+            // An automatic wake is not "real" camera activity: keep the wake budget intact
+            // so the app stops waking a camera that keeps going back to sleep.
+            milestone(ActivityKind.Info, getString(R.string.milestone_camera_woken))
+        } else {
+            markUserActivity()
+        }
+        milestone(ActivityKind.Connected, getString(R.string.milestone_connected, name))
+        if (wasPairing) {
+            milestone(ActivityKind.Paired, getString(R.string.milestone_paired, name))
+        }
+        // On a fresh connection: sync the camera clock (TIME) and push the latest known
+        // location once the link is up, then keep location fresh while connected.
+        serviceScope.launch {
+            delay(300)
+            if (state.value.isConnected) {
+                syncClock(fromSessionReady = true)
+            }
+        }
         startKeepAlive()
     }
 
     override fun onSessionDisconnected() {
         stopKeepAlive()
         stopLocationUpdates()
+        reconnectJob?.cancel()
     }
 
-    override fun onGeoWriteCompleted() {
-        geoTimeoutJob?.cancel()
-        geoTimeoutJob = null
-    }
-
-    // -------------------------------------------------------------------------
-    // Public commands (delegated to the pairing session)
-    // -------------------------------------------------------------------------
-
-    fun startPairingScan() = pairingSession.startPairingScan()
-
-    fun stopScan() = pairingSession.stopScan()
-
-    fun selectDiscoveredCamera(camera: DiscoveredCamera) = pairingSession.selectDiscoveredCamera(camera)
-
-    fun connectToSavedCamera(camera: PairedCamera) = pairingSession.connectToSavedCamera(camera)
-
-    fun startAutoExtract(camera: PairedCamera) = pairingSession.startAutoExtract(camera)
-
-    /** Drop the saved pairing + system bond of the current/saved camera so it can be re-paired. */
-    fun resetPairing() {
-        serviceScope.launch {
-            geoTimeoutJob?.cancel()
-            geoTimeoutJob = null
-            keepAliveJob?.cancel()
-            stopLocationUpdates()
-            pairingSession.resetPairing()
-            updateServiceState(ConnectionState.Idle)
+    override fun onSessionLost() {
+        stopKeepAlive()
+        stopLocationUpdates()
+        retryJob?.cancel()
+        pairingInProgress = false
+        pendingWake = false
+        wakeProbeRetries = 0
+        milestone(ActivityKind.Disconnected, getString(R.string.milestone_disconnected))
+        val camera = currentPreferredCamera()
+        if (camera == null || userStopped || !settingsRepository.autoConnectEnabled()) {
+            _activeCameraName.value = camera?.name
+            updateServiceState(ConnectionState.Waiting)
+            return
+        }
+        val now = SystemClock.elapsedRealtime()
+        if (lastLostAt != 0L && now - lastLostAt < REPEAT_LOSS_WINDOW_MS) {
+            // The link keeps dropping right after connecting: back off instead of flapping.
+            failureCount++
+            scheduleRetry(backoffMs(failureCount))
+        } else {
+            lastLostAt = now
+            _activeCameraName.value = camera.name
+            updateServiceState(ConnectionState.Waiting)
+            // Give the camera a moment to finish going to sleep before watching again; its
+            // last advertisement during the sleep transition would otherwise trigger a
+            // pointless connection attempt that immediately gets dropped.
+            val allowWake = canAutoWake()
+            retryJob?.cancel()
+            retryJob = serviceScope.launch {
+                delay(SLEEP_GRACE_MS)
+                retryJob = null
+                if (!userStopped && _state.value == ConnectionState.Waiting) {
+                    startWatchingForCamera(camera, hot = allowWake)
+                }
+            }
         }
     }
 
-    /**
-     * Connect using the manually entered fixed device ID when no camera is saved or connected.
-     * Useful after SnapBridge paired with the camera (only its identity is known).
-     */
+    override fun onStandbyWakeProbe(delayMs: Long) {
+        stopKeepAlive()
+        stopLocationUpdates()
+        pendingWake = true
+        wakeProbeRetries++
+        if (wakeProbeRetries > MAX_WAKE_PROBE_RETRIES) {
+            // The camera keeps dropping links before GATT is usable. Stop poking it and let
+            // the watcher wait for a real wake (half-press) or an explicit connect.
+            wakeProbeRetries = 0
+            pendingWake = false
+            autoWakeCount = MAX_AUTO_WAKES
+            logEvent(getString(R.string.log_camera_wake_failed))
+            updateServiceState(ConnectionState.Waiting)
+            currentPreferredCamera()?.let { startWatchingForCamera(it, hot = false) }
+            return
+        }
+        updateServiceState(ConnectionState.Waiting)
+        logEvent(getString(R.string.log_waking_camera_retry))
+        retryJob?.cancel()
+        retryJob = serviceScope.launch {
+            delay(delayMs)
+            retryJob = null
+            if (!userStopped && _state.value == ConnectionState.Waiting) maybeStartWatching(hot = true)
+        }
+    }
+
+    override fun onRetryScheduled(delayMs: Long) {
+        stopKeepAlive()
+        stopLocationUpdates()
+        updateServiceState(ConnectionState.Waiting)
+        retryJob?.cancel()
+        retryJob = serviceScope.launch {
+            delay(delayMs)
+            retryJob = null
+            if (!userStopped && _state.value == ConnectionState.Waiting) maybeStartWatching(hot = true)
+        }
+    }
+
+    override fun onGeoWriteCompleted() = Unit
+
+    // -------------------------------------------------------------------------
+    // Public commands
+    // -------------------------------------------------------------------------
+
+    fun startPairingScan() {
+        userStopped = false
+        pairingInProgress = true
+        markUserActivity()
+        retryJob?.cancel()
+        stopWatchingForCamera()
+        pairingSession.startPairingScan()
+    }
+
+    fun stopScan() = pairingSession.stopScan()
+
+    fun selectDiscoveredCamera(camera: DiscoveredCamera) {
+        userStopped = false
+        markUserActivity()
+        retryJob?.cancel()
+        _activeCameraName.value = null
+        availabilityScanner?.stop()
+        pairingSession.selectDiscoveredCamera(camera)
+    }
+
+    fun connectToSavedCamera(camera: PairedCamera) {
+        userStopped = false
+        failureCount = 0
+        markUserActivity()
+        retryJob?.cancel()
+        availabilityScanner?.stop()
+        _activeCameraName.value = camera.name
+        pairingSession.connectToSavedCamera(camera)
+    }
+
+    fun startAutoExtract(camera: PairedCamera) {
+        userStopped = false
+        markUserActivity()
+        retryJob?.cancel()
+        pairingSession.startAutoExtract(camera)
+    }
+
+    /** Called when the app comes to the foreground: wake a sleeping camera right away. */
+    fun onAppForeground() {
+        if (userStopped || pairingInProgress || !settingsRepository.autoConnectEnabled()) return
+        markUserActivity()
+        if (state.value == ConnectionState.Idle || state.value == ConnectionState.Waiting ||
+            state.value == ConnectionState.Standby
+        ) {
+            retryJob?.cancel()
+            retryJob = null
+            maybeStartWatching(hot = true)
+        }
+    }
+
+    /** Drop the saved pairing + system bond of the current/saved camera so it can be re-paired. */
+    fun resetPairing() {
+        pairingInProgress = false
+        userStopped = false
+        failureCount = 0
+        pendingWake = false
+        wakeProbeRetries = 0
+        autoWakeCount = 0
+        retryJob?.cancel()
+        serviceScope.launch {
+            keepAliveJob?.cancel()
+            stopLocationUpdates()
+            pairingSession.resetPairing()
+            _activeCameraName.value = null
+            updateServiceState(ConnectionState.Idle)
+            maybeStartWatching()
+        }
+    }
+
     fun connectWithFixedIdentity() {
         val fixed = settingsRepository.fixedIdentity()
         if (fixed == null) {
             logEvent(getString(R.string.log_fixed_identity_invalid))
             return
         }
+        userStopped = false
+        markUserActivity()
+        retryJob?.cancel()
+        availabilityScanner?.stop()
         serviceScope.launch {
             val name = settingsRepository.spoofControllerName() ?: BleHelpers.DEFAULT_CONTROLLER_NAME
             val camera = PairedCamera(
@@ -215,38 +417,57 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         }
     }
 
-    fun disconnect() {
+    fun disconnect(userInitiated: Boolean = true) {
+        userStopped = true
+        pairingInProgress = false
+        failureCount = 0
+        pendingWake = false
+        wakeProbeRetries = 0
+        autoWakeCount = 0
+        lastActivityAt = 0L
+        retryJob?.cancel()
         serviceScope.launch {
+            if (userInitiated) stopWatchingForCamera()
             pairingSession.disconnect()
-            geoTimeoutJob?.cancel()
-            updateServiceState(ConnectionState.Idle)
-            keepAliveJob?.cancel()
+            stopKeepAlive()
             stopLocationUpdates()
+            updateServiceState(ConnectionState.Idle)
+            _activeCameraName.value = null
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
     }
 
-    fun sendGeoOnce() {
+    /** Send location (or a fallback payload if there is no fix) right now. */
+    fun sendGeoNow() {
         serviceScope.launch {
-            if (state.value != ConnectionState.Ready) {
+            if (!state.value.isConnected) {
                 logEvent(getString(R.string.log_not_ready_cannot_send_gps))
                 return@launch
             }
             val loc = lastLocation
             if (loc != null) {
-                sendGeo(loc)
-                logEvent(getString(R.string.log_gps_sent_manually))
+                sendGeo(loc, forceMilestone = true)
+                logEvent(getString(R.string.gps_sent_manually))
             } else {
                 val payload = GeoPayloadGenerator.buildFake()
                 pairingSession.writeGeo(payload)
-                updateServiceState(ConnectionState.Busy)
-                logEvent(getString(R.string.log_no_fix_sending_fallback))
+                logEvent(getString(R.string.gps_sent_fallback_no_fix))
             }
         }
     }
 
-    /** Set or clear the startup default camera. */
+    /** Push the phone clock (and optionally location) to the camera now. */
+    fun syncClockNow() {
+        serviceScope.launch {
+            if (!state.value.isConnected) {
+                logEvent(getString(R.string.log_not_ready_cannot_sync))
+                return@launch
+            }
+            syncClock(fromSessionReady = false)
+        }
+    }
+
     fun setDefaultCamera(camera: PairedCamera) {
         serviceScope.launch {
             val isDefault = settingsRepository.defaultConnectCameraName() == camera.name
@@ -261,7 +482,6 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         }
     }
 
-    /** Delete a camera from the saved list. */
     fun deleteCamera(camera: PairedCamera) {
         serviceScope.launch {
             settingsRepository.removeCamera(camera)
@@ -269,6 +489,134 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
             refreshSavedCameras()
             logEvent(getString(R.string.log_deleted_camera, camera.name))
         }
+    }
+
+    /** Re-evaluate the power-on watcher after the auto-connect setting changed. */
+    fun onAutoConnectChanged() {
+        if (settingsRepository.autoConnectEnabled()) {
+            userStopped = false
+            markUserActivity()
+            maybeStartWatching(hot = true)
+        } else {
+            retryJob?.cancel()
+            availabilityScanner?.stop()
+        }
+    }
+
+    /** Apply a new location refresh cadence immediately if a camera is connected. */
+    fun onLocationRefreshChanged() {
+        if (!state.value.isConnected) return
+        startLocationUpdates(sendCached = false)
+        startKeepAlive()
+    }
+
+    // -------------------------------------------------------------------------
+    // Session helpers
+    // -------------------------------------------------------------------------
+
+    private fun syncClock(fromSessionReady: Boolean) {
+        val sync = settingsRepository.syncClockEnabled()
+        if (fromSessionReady && !sync) return
+        pairingSession.writeTime(syncLocation = true)
+        milestone(ActivityKind.Clock, getString(R.string.milestone_clock_synced))
+        if (lastLocation != null) {
+            locationMilestoneSentForConnection = true
+            milestone(ActivityKind.Location, getString(R.string.milestone_location_sent))
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Camera power-on watcher
+    // -------------------------------------------------------------------------
+
+    /**
+     * Called by the availability watcher when the saved camera advertises. Returns true when
+     * we start connecting (the watcher should stop scanning), false when the camera is in
+     * powered-on standby and we intentionally leave it asleep (keep scanning for a real wake).
+     */
+    private fun onCameraPoweredOn(
+        camera: PairedCamera,
+        address: String,
+        advertisedId: Long?,
+        standby: Boolean?
+    ): Boolean {
+        if (state.value != ConnectionState.Idle && state.value != ConnectionState.Waiting &&
+            state.value != ConnectionState.Standby
+        ) return false
+        if (userStopped || !settingsRepository.autoConnectEnabled()) return false
+        if (standby == true) {
+            if (!pendingWake) {
+                if (!canAutoWake()) {
+                    // Camera is asleep (screen off, Bluetooth still listening). Don't wake it
+                    // just to drain its battery; a half-press flips the advertisement to awake.
+                    if (state.value != ConnectionState.Standby) {
+                        _activeCameraName.value = camera.name
+                        updateServiceState(ConnectionState.Standby)
+                        logEvent(getString(R.string.log_camera_in_standby, camera.name))
+                        milestone(ActivityKind.Info, getString(R.string.milestone_camera_standby, camera.name))
+                    }
+                    return false
+                }
+                autoWakeCount++
+            }
+            pendingWake = true
+            _activeCameraName.value = camera.name
+            logEvent(getString(R.string.camera_waking_over_bluetooth, camera.name))
+            milestone(ActivityKind.Info, getString(R.string.milestone_waking_camera, camera.name))
+        } else if (!pendingWake) {
+            // Awake advertisement: camera was switched on or the user half-pressed the shutter.
+            logEvent(getString(R.string.camera_found_connecting, camera.name))
+            milestone(ActivityKind.Info, getString(R.string.milestone_camera_on, camera.name))
+        }
+        pairingInProgress = false
+        _activeCameraName.value = camera.name
+        // The camera just woke up: warm up location while the BLE handshake runs (~2-4s),
+        // so a fresh fix is ready to push the moment the session becomes usable.
+        startLocationUpdates(sendCached = false)
+        pairingSession.connectToAdvertisedCamera(camera, address, advertisedId)
+        return true
+    }
+
+    /** Start watching for the preferred saved camera whenever the app is idle. */
+    private fun maybeStartWatching(hot: Boolean = false) {
+        if (state.value != ConnectionState.Idle && state.value != ConnectionState.Waiting &&
+            state.value != ConnectionState.Standby
+        ) return
+        if (userStopped) return
+        if (!settingsRepository.autoConnectEnabled()) return
+        if (!hasBluetoothPermission()) return
+        if (retryJob?.isActive == true) return
+        val cameras = settingsRepository.loadSavedCameras()
+        if (cameras.isEmpty()) return
+        val defaultName = settingsRepository.defaultConnectCameraName()
+        val preferred = defaultName?.let { n -> cameras.firstOrNull { it.name == n } }
+            ?: if (cameras.size == 1) cameras.first() else null
+        if (preferred == null) {
+            logEvent(getString(R.string.log_multiple_cameras_no_default))
+            return
+        }
+        startWatchingForCamera(preferred, hot)
+    }
+
+    private fun startWatchingForCamera(camera: PairedCamera, hot: Boolean = false) {
+        _activeCameraName.value = camera.name
+        availabilityScanner?.start(listOf(camera), hot = hot)
+        updateServiceState(ConnectionState.Waiting)
+        logEvent(getString(R.string.log_watching_for_camera, camera.name))
+    }
+
+    private fun stopWatchingForCamera() {
+        availabilityScanner?.stop()
+    }
+
+    private fun currentPreferredCamera(): PairedCamera? {
+        val cameras = settingsRepository.loadSavedCameras()
+        if (cameras.isEmpty()) return null
+        val active = _activeCameraName.value
+        if (active != null) cameras.firstOrNull { it.name == active }?.let { return it }
+        val defaultName = settingsRepository.defaultConnectCameraName()
+        return defaultName?.let { n -> cameras.firstOrNull { it.name == n } }
+            ?: if (cameras.size == 1) cameras.first() else null
     }
 
     // -------------------------------------------------------------------------
@@ -283,25 +631,26 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
                 latitude = location.latitude,
                 longitude = location.longitude,
                 accuracyMeters = location.accuracy,
-                lastFixTime = System.currentTimeMillis()
+                lastFixTime = System.currentTimeMillis(),
+                enabled = true
             )
         }
         maybeSendGeo(location)
     }
 
     private fun maybeSendGeo(location: Location) {
-        if (state.value != ConnectionState.Ready) return
+        if (!state.value.isConnected) return
+        val mode = settingsRepository.locationRefreshMode()
         val now = System.currentTimeMillis()
         val last = lastSentLocation
         val distance = if (last != null) location.distanceTo(last) else Float.MAX_VALUE
-        // Skip sending when the position barely moved and we sent recently (low-power).
-        if (last == null || distance > MIN_SEND_DISTANCE_M || now - lastSentTime > MAX_SEND_INTERVAL_MS) {
+        if (last == null || distance > mode.minSendDistanceM || now - lastSentTime > mode.maxSendIntervalMs) {
             sendGeo(location)
         }
     }
 
-    private fun sendGeo(location: Location) {
-        if (state.value != ConnectionState.Ready) return
+    private fun sendGeo(location: Location, forceMilestone: Boolean = false) {
+        if (!state.value.isConnected) return
         val payload = GeoPayloadGenerator.build(
             latitude = location.latitude,
             longitude = location.longitude,
@@ -312,43 +661,41 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         lastSentLocation = location
         lastSentTime = System.currentTimeMillis()
         _gpsState.update { it.copy(lastSentTime = lastSentTime) }
-        updateServiceState(ConnectionState.Busy)
         logEvent(getString(R.string.log_gps_sent_coords, location.latitude, location.longitude))
-        geoTimeoutJob?.cancel()
-        geoTimeoutJob = serviceScope.launch {
-            delay(10_000)
-            if (state.value is ConnectionState.Busy) {
-                updateServiceState(ConnectionState.Ready)
-                logEvent(getString(R.string.log_gps_write_timeout))
-            }
+        if (forceMilestone || !locationMilestoneSentForConnection) {
+            locationMilestoneSentForConnection = true
+            milestone(ActivityKind.Location, getString(R.string.milestone_location_sent))
         }
     }
 
     @SuppressLint("MissingPermission")
-    private fun startLocationUpdates() {
+    private fun startLocationUpdates(sendCached: Boolean = true) {
+        stopLocationUpdates()
         val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
         locationManager = lm
         val hasGps = lm.getProvider(LocationManager.GPS_PROVIDER) != null
         val hasNetwork = lm.getProvider(LocationManager.NETWORK_PROVIDER) != null
         if (!hasGps && !hasNetwork) {
-            _gpsState.value = GpsState()
+            _gpsState.update { it.copy(enabled = false) }
             logEvent(getString(R.string.log_no_location_source))
             return
         }
 
+        val mode = settingsRepository.locationRefreshMode()
+        val gpsInterval = mode.gpsIntervalMs
+        val networkInterval = maxOf(mode.gpsIntervalMs, 15_000L)
         _gpsState.update { it.copy(enabled = true) }
         try {
             lastLocation = listOf(
                 lastLocation,
                 if (hasNetwork) lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) else null,
-                if (hasGps) lm.getLastKnownLocation(LocationManager.GPS_PROVIDER) else null)
-                .filterNotNull().filter {
-                    System.currentTimeMillis() - it.time < CACHED_LOCATION_TTL_MS }
+                if (hasGps) lm.getLastKnownLocation(LocationManager.GPS_PROVIDER) else null
+            )
+                .filterNotNull()
+                .filter { System.currentTimeMillis() - it.time < CACHED_LOCATION_TTL_MS }
                 .minByOrNull { it.accuracy }
-            lastLocation?.let(::sendGeo)
+            if (sendCached) lastLocation?.let(::sendGeo)
 
-            // The Looper overload is deprecated since API 30; the Executor overload is the
-            // current API and is safe across Android 17 foreground-service location delivery.
             val executor = ContextCompat.getMainExecutor(this)
             @Suppress("DEPRECATION")
             val legacyRequest: (String, Long, Float, LocationListener) -> Unit = { provider, interval, dist, listener ->
@@ -358,26 +705,26 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     lm.requestLocationUpdates(
                         LocationManager.GPS_PROVIDER,
-                        GPS_UPDATE_INTERVAL_MS,
-                        GPS_UPDATE_MIN_DISTANCE_M,
+                        gpsInterval,
+                        mode.gpsMinDistanceM,
                         executor,
                         locationListener
                     )
                 } else {
-                    legacyRequest(LocationManager.GPS_PROVIDER, GPS_UPDATE_INTERVAL_MS, GPS_UPDATE_MIN_DISTANCE_M, locationListener)
+                    legacyRequest(LocationManager.GPS_PROVIDER, gpsInterval, mode.gpsMinDistanceM, locationListener)
                 }
             }
             if (hasNetwork) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     lm.requestLocationUpdates(
                         LocationManager.NETWORK_PROVIDER,
-                        NETWORK_UPDATE_INTERVAL_MS,
-                        GPS_UPDATE_MIN_DISTANCE_M,
+                        networkInterval,
+                        mode.gpsMinDistanceM,
                         executor,
                         locationListener
                     )
                 } else {
-                    legacyRequest(LocationManager.NETWORK_PROVIDER, NETWORK_UPDATE_INTERVAL_MS, GPS_UPDATE_MIN_DISTANCE_M, locationListener)
+                    legacyRequest(LocationManager.NETWORK_PROVIDER, networkInterval, mode.gpsMinDistanceM, locationListener)
                 }
             }
             logEvent(getString(R.string.log_location_tracking_enabled))
@@ -392,18 +739,19 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         } catch (_: Exception) {
         }
         locationManager = null
-        _gpsState.value = GpsState()
+        _gpsState.update { it.copy(enabled = false) }
     }
 
     private fun startKeepAlive() {
         stopKeepAlive()
         keepAliveJob = serviceScope.launch {
             while (isActive) {
-                delay(30_000)
+                val mode = settingsRepository.locationRefreshMode()
+                delay(mode.keepAliveIntervalMs)
                 val loc = lastLocation
                 if (loc != null &&
-                    state.value == ConnectionState.Ready &&
-                    System.currentTimeMillis() - lastSentTime > 25_000
+                    state.value.isConnected &&
+                    System.currentTimeMillis() - lastSentTime >= mode.maxSendIntervalMs
                 ) {
                     sendGeo(loc)
                 }
@@ -424,17 +772,29 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         if (state.value != ConnectionState.Idle) return
         if (!hasBluetoothPermission()) return
         val cameras = settingsRepository.loadSavedCameras()
+        if (cameras.isEmpty()) return
+        userStopped = false
+        if (!settingsRepository.autoConnectEnabled()) {
+            _activeCameraName.value = settingsRepository.defaultConnectCameraName()
+                ?: cameras.firstOrNull()?.name
+            return
+        }
         val defaultName = settingsRepository.defaultConnectCameraName()
         val camera = defaultName?.let { name -> cameras.firstOrNull { it.name == name } }
             ?: if (cameras.size == 1) cameras.first() else null
             ?: run {
-                if (cameras.size > 1) {
-                    logEvent(getString(R.string.log_multiple_cameras_no_default))
-                }
+                logEvent(getString(R.string.log_multiple_cameras_no_default))
                 return
             }
+        failureCount = 0
+        lastLostAt = 0L
+        markUserActivity()
+        _activeCameraName.value = camera.name
         logEvent(getString(R.string.log_service_reconnect, camera.name))
-        connectToSavedCamera(camera)
+        // Low-power watcher only: if the camera is already on it advertises and we connect
+        // within seconds; if it is off we don't burn battery with an active scan loop. Start
+        // in the short "hot" window so the first connection is fast, then downgrade.
+        startWatchingForCamera(camera, hot = true)
     }
 
     private fun hasBluetoothPermission(): Boolean {
@@ -446,13 +806,6 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
     // Foreground service
     // -------------------------------------------------------------------------
 
-    /**
-     * Start the foreground service without crashing on Android 14+ when the
-     * runtime permission for a declared type has not been granted yet: the
-     * location type is only attached when the location permission is held, and
-     * any SecurityException falls back to the bare connectedDevice type before
-     * giving up.
-     */
     private fun startForegroundCompat() {
         val notification = NotificationHelper.build(this, state.value.label(this))
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
@@ -492,8 +845,86 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
     // -------------------------------------------------------------------------
 
     private fun updateServiceState(newState: ConnectionState) {
+        val old = _state.value
         _state.value = newState
-        NotificationHelper.update(this, newState.label(this))
+        NotificationHelper.update(
+            this,
+            newState.label(this),
+            cameraInfo.value.model ?: _activeCameraName.value
+        )
+        // Automatic failures never loop immediately: show the error briefly, settle into
+        // calm waiting, then retry with exponential backoff (5s, 10s, ... up to 5min).
+        if (newState is ConnectionState.Error) {
+            pendingWake = false
+            wakeProbeRetries = 0
+        }
+        if (newState is ConnectionState.Error && !pairingInProgress && !userStopped &&
+            settingsRepository.autoConnectEnabled() && currentPreferredCamera() != null
+        ) {
+            stopKeepAlive()
+            stopLocationUpdates()
+            failureCount++
+            val backoff = backoffMs(failureCount)
+            milestone(ActivityKind.Error, getString(R.string.milestone_retrying))
+            retryJob?.cancel()
+            retryJob = serviceScope.launch {
+                delay(ERROR_VISIBLE_MS)
+                if (_state.value is ConnectionState.Error) {
+                    updateServiceState(ConnectionState.Waiting)
+                    delay((backoff - ERROR_VISIBLE_MS).coerceAtLeast(0))
+                    retryJob = null
+                    if (_state.value == ConnectionState.Waiting && !userStopped) {
+                        maybeStartWatching(hot = true)
+                    }
+                }
+            }
+        }
+        if (old != newState && newState == ConnectionState.Idle && !userStopped) {
+            maybeStartWatching()
+        }
+    }
+
+    private fun scheduleRetry(delayMs: Long) {
+        updateServiceState(ConnectionState.Waiting)
+        retryJob?.cancel()
+        retryJob = serviceScope.launch {
+            delay(delayMs)
+            retryJob = null
+            if (_state.value == ConnectionState.Waiting && !userStopped) {
+                maybeStartWatching(hot = true)
+            }
+        }
+    }
+
+    private fun backoffMs(attempt: Int): Long {
+        val shift = (attempt - 1).coerceIn(0, 6)
+        return (RETRY_BASE_MS shl shift).coerceAtMost(RETRY_MAX_MS)
+    }
+
+    /** Remember real user/camera activity; this opens the bounded auto-wake window. */
+    private fun markUserActivity() {
+        lastActivityAt = SystemClock.elapsedRealtime()
+        autoWakeCount = 0
+    }
+
+    /**
+     * Proactive wake is allowed only shortly after real activity (app opened, manual connect,
+     * camera genuinely awake) and only a couple of times. A camera that keeps going back to
+     * sleep is left alone until the user touches it or opens the app.
+     */
+    private fun canAutoWake(): Boolean =
+        !userStopped &&
+            settingsRepository.autoConnectEnabled() &&
+            lastActivityAt != 0L &&
+            SystemClock.elapsedRealtime() - lastActivityAt <= WAKE_ACTIVE_WINDOW_MS &&
+            autoWakeCount < MAX_AUTO_WAKES
+
+    private fun milestone(kind: ActivityKind, text: String, minIntervalMs: Long = 0) {
+        val now = System.currentTimeMillis()
+        val last = lastMilestoneAt[kind]
+        if (minIntervalMs > 0 && last != null && now - last < minIntervalMs) return
+        lastMilestoneAt[kind] = now
+        _activityEvents.update { (listOf(ActivityEvent(kind, text, now)) + it).take(20) }
     }
 
     private fun logEvent(message: String) {
@@ -507,11 +938,14 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
 
     companion object {
         const val ACTION_KEEP_ALIVE = "info.skyblond.nsp.KEEP_ALIVE"
-        private const val GPS_UPDATE_INTERVAL_MS = 5_000L
-        private const val NETWORK_UPDATE_INTERVAL_MS = 15_000L
-        private const val GPS_UPDATE_MIN_DISTANCE_M = 1f
-        private const val MIN_SEND_DISTANCE_M = 3f
-        private const val MAX_SEND_INTERVAL_MS = 20_000L
-        private const val CACHED_LOCATION_TTL_MS = 15 * 60_000L
+        private const val CACHED_LOCATION_TTL_MS = 2 * 60_000L
+        private const val SLEEP_GRACE_MS = 2_000L
+        private const val WAKE_ACTIVE_WINDOW_MS = 5 * 60_000L
+        private const val MAX_AUTO_WAKES = 2
+        private const val MAX_WAKE_PROBE_RETRIES = 2
+        private const val ERROR_VISIBLE_MS = 3_000L
+        private const val RETRY_BASE_MS = 5_000L
+        private const val RETRY_MAX_MS = 300_000L
+        private const val REPEAT_LOSS_WINDOW_MS = 30_000L
     }
 }

@@ -39,7 +39,7 @@ object BleHelpers {
     ): Boolean {
         if (namesMatch(name, camera.name)) return true
         // After a successful classic bond the camera reports the controller name we wrote
-        // (e.g. Android_24117RK2CC_7936) instead of its own Z_30_... advertisement name.
+        // (e.g. "Mock_Controller_0001") instead of its own advertised camera name.
         if (camera.controllerName.isNotBlank() && namesMatch(name, camera.controllerName)) return true
         val idMatched = advertisedId != null &&
             (advertisedId == camera.device || advertisedId == fixedDeviceId)
@@ -82,6 +82,34 @@ object BleHelpers {
             if (i < data.size() - 1) sb.append("; ")
         }
         return sb.toString()
+    }
+
+    /**
+     * Reads the fifth data byte of Nikon's reconnect advertisement (after company + 4-byte
+     * device ID). Observed values: 0x1E while the camera is awake, 0x1F while it is in
+     * powered-on standby (screen off, Bluetooth still listening). Returns null for any other
+     * value so callers keep the conservative "always connect" behaviour.
+     */
+    fun extractCameraStandby(record: ScanRecord?): Boolean? {
+        val data = record?.manufacturerSpecificData ?: return null
+        val bytes = data.get(0x0399) ?: return null
+        if (bytes.size < 5) return null
+        return parseStandbyState(bytes[4].toInt() and 0xFF)
+    }
+
+    /** Flattened variant for tests/logging: 2-byte company + 4-byte device + state byte. */
+    fun parseCameraStandby(rawManufacturerData: ByteArray?): Boolean? {
+        if (rawManufacturerData == null || rawManufacturerData.size < 7) return null
+        val company = (rawManufacturerData[0].toLong() and 0xFF) or
+            ((rawManufacturerData[1].toLong() and 0xFF) shl 8)
+        if (company != 0x0399L) return null
+        return parseStandbyState(rawManufacturerData[6].toInt() and 0xFF)
+    }
+
+    private fun parseStandbyState(state: Int): Boolean? = when (state) {
+        0x1E -> false
+        0x1F -> true
+        else -> null
     }
 
     /**

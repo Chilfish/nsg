@@ -1,0 +1,163 @@
+package info.skyblond.nsp.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewLightDark
+import info.skyblond.nsp.ble.CameraInfo
+import info.skyblond.nsp.data.DiscoveredCamera
+import info.skyblond.nsp.data.PairedCamera
+import info.skyblond.nsp.service.ActivityEvent
+import info.skyblond.nsp.service.ActivityKind
+import info.skyblond.nsp.service.ConnectionState
+import info.skyblond.nsp.service.GpsState
+import info.skyblond.nsp.ui.theme.NikonSmartGPSTheme
+
+private val previewCamera = PairedCamera(
+    name = "Mock_Camera_0001",
+    address = "00:11:22:33:44:55",
+    addressType = 2,
+    device = 0x0A0B0C0DL,
+    nonce = 0x01020304L,
+    controllerName = "Mock_Controller_0001",
+    classicAddress = "00:11:22:33:44:56",
+    serial = "MOCK0001"
+)
+
+private val previewGps = GpsState(
+    enabled = true,
+    hasFix = true,
+    latitude = 12.3456,
+    longitude = 123.4567,
+    accuracyMeters = 8f,
+    lastFixTime = 1_767_000_000_000L,
+    lastSentTime = 1_767_000_000_000L
+)
+
+private fun previewState(
+    connectionState: ConnectionState = ConnectionState.Idle,
+    cameras: List<PairedCamera> = listOf(previewCamera),
+    gps: GpsState = GpsState(),
+    discovered: List<DiscoveredCamera> = emptyList(),
+    autoConnect: Boolean = true
+) = MainViewModel.UiState(
+    serviceBound = true,
+    connectionState = connectionState,
+    savedCameras = cameras,
+    discoveredCameras = discovered,
+    defaultCameraName = cameras.firstOrNull()?.name,
+    activeCameraName = cameras.firstOrNull()?.name,
+    cameraInfo = CameraInfo(model = "Mock Camera", serial = "MOCK0001", batteryPercent = 78),
+    activityEvents = if (cameras.isEmpty()) emptyList() else listOf(
+        ActivityEvent(ActivityKind.Location, "Location shared with camera", 1_767_000_000_000L),
+        ActivityEvent(ActivityKind.Clock, "Camera clock updated", 1_766_999_990_000L),
+        ActivityEvent(ActivityKind.Connected, "Connected to Mock_Camera_0001", 1_766_999_980_000L)
+    ),
+    gpsState = gps,
+    autoConnect = autoConnect,
+    syncClock = true
+)
+
+@Composable
+private fun PreviewApp(state: MainViewModel.UiState, batteryExempt: Boolean = true) {
+    NikonSmartGPSTheme(dynamicColor = false) {
+        NikonApp(uiState = state, actions = AppActions(), batteryExempt = batteryExempt)
+    }
+}
+
+@PreviewLightDark
+@Preview(name = "Home – no camera", showSystemUi = true)
+@Composable
+private fun PreviewHomeEmpty() {
+    PreviewApp(previewState(cameras = emptyList()))
+}
+
+@PreviewLightDark
+@Preview(name = "Home – waiting for camera", showSystemUi = true)
+@Composable
+private fun PreviewHomeWaiting() {
+    PreviewApp(previewState(connectionState = ConnectionState.Waiting))
+}
+
+@PreviewLightDark
+@Preview(name = "Home – camera asleep", showSystemUi = true)
+@Composable
+private fun PreviewHomeStandby() {
+    PreviewApp(previewState(connectionState = ConnectionState.Standby))
+}
+
+@PreviewLightDark
+@Preview(name = "Home – reconnecting", showSystemUi = true)
+@Composable
+private fun PreviewHomeReconnecting() {
+    PreviewApp(previewState(connectionState = ConnectionState.Reconnecting))
+}
+
+@PreviewLightDark
+@Preview(name = "Home – connected", showSystemUi = true)
+@Composable
+private fun PreviewHomeConnected() {
+    PreviewApp(previewState(connectionState = ConnectionState.Ready, gps = previewGps))
+}
+
+@PreviewLightDark
+@Preview(name = "Home – error + background banner", showSystemUi = true)
+@Composable
+private fun PreviewHomeError() {
+    PreviewApp(
+        previewState(connectionState = ConnectionState.Error("Camera disconnected")),
+        batteryExempt = false
+    )
+}
+
+@PreviewLightDark
+@Preview(name = "Pair – searching", showSystemUi = true)
+@Composable
+private fun PreviewPairSearching() {
+    PreviewApp(previewState(cameras = emptyList(), connectionState = ConnectionState.Scanning))
+}
+
+@PreviewLightDark
+@Preview(name = "Pair – found", showSystemUi = true)
+@Composable
+private fun PreviewPairFound() {
+    PreviewApp(
+        previewState(
+            cameras = emptyList(),
+            connectionState = ConnectionState.Scanning,
+            discovered = listOf(
+                DiscoveredCamera(
+                    name = "Mock_Camera_0001",
+                    address = "00:11:22:33:44:55",
+                    manufacturerData = null,
+                    isNew = true
+                )
+            )
+        )
+    )
+}
+
+@PreviewLightDark
+@Preview(name = "Settings", showSystemUi = true)
+@Composable
+private fun PreviewSettings() {
+    NikonSmartGPSTheme(dynamicColor = false) {
+        SettingsScreen(
+            uiState = previewState(connectionState = ConnectionState.Ready, gps = previewGps),
+            batteryExempt = false,
+            onBack = {},
+            onAddCamera = {},
+            onConnectCamera = {},
+            onSetDefault = {},
+            onDeleteCamera = {},
+            onAutoExtract = {},
+            onConnectWithFixedId = {},
+            onAutoConnectChange = {},
+            onSyncClockChange = {},
+            onLocationRefreshChange = {},
+            onSpoofNameChange = {},
+            onFixedDeviceIdChange = {},
+            onAllowBackground = {},
+            onOpenDetails = {}
+        )
+    }
+}

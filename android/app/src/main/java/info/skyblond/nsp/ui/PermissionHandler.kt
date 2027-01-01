@@ -6,6 +6,7 @@ import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -16,9 +17,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -58,8 +63,7 @@ object RequiredPermissions {
             permissions += Manifest.permission.POST_NOTIFICATIONS
         }
         // Android 17 (API 37+) blocks local network access (including Bluetooth GATT and
-        // discovery) unless ACCESS_LOCAL_NETWORK is held. The app targets API 37, so it is a
-        // hard requirement: request it wherever the platform knows about it.
+        // discovery) unless ACCESS_LOCAL_NETWORK is held.
         if (sdkInt >= ANDROID_17_SDK) {
             permissions += LOCAL_NETWORK_PERMISSION
         }
@@ -69,14 +73,32 @@ object RequiredPermissions {
     const val ANDROID_17_SDK = 37
     const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
 
-    // ACCESS_LOCAL_NETWORK is part of the NEARBY_DEVICES group and is pre-granted as soon as
-    // BLUETOOTH_SCAN/CONNECT are granted; on Android 17 a separate prompt appears if they were
-    // granted on an older OS version, so it is requested explicitly alongside the others.
     fun allGranted(context: Context): Boolean {
         return runtime.all {
             ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
         }
     }
+
+    fun locationGranted(context: Context): Boolean {
+        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
+        val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION)
+        return fine == PackageManager.PERMISSION_GRANTED || coarse == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun notificationsGranted(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        return ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+}
+
+/** Opens this app's system settings page so the user can re-enable denied permissions. */
+fun openAppSettings(context: Context) {
+    val intent = Intent(
+        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        Uri.parse("package:${context.packageName}")
+    )
+    context.startActivity(intent)
 }
 
 @Composable
@@ -87,11 +109,11 @@ fun PermissionHandler(
 ) {
     val context = LocalContext.current
     var granted by remember { mutableStateOf(RequiredPermissions.allGranted(context)) }
+    var askedOnce by remember { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { result ->
-        // Re-check instead of trusting the result map: a user who only declines local network
-        // access on Android 17+ should still be able to use the app (minus Bluetooth).
+    ) { _ ->
+        askedOnce = true
         granted = RequiredPermissions.allGranted(context)
         if (granted) {
             onPermissionsGranted?.invoke()
@@ -109,7 +131,9 @@ fun PermissionHandler(
     } else {
         PermissionRationale(
             modifier = modifier,
-            onRequest = { launcher.launch(RequiredPermissions.runtime) }
+            showSettings = askedOnce,
+            onRequest = { launcher.launch(RequiredPermissions.runtime) },
+            onOpenSettings = { openAppSettings(context) }
         )
     }
 }
@@ -142,52 +166,80 @@ fun BluetoothEnableGate(
     if (enabled) {
         content()
     } else {
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = stringResource(R.string.bt_required_message),
-                style = MaterialTheme.typography.bodyLarge,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Button(onClick = { launcher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }) {
-                Text(stringResource(R.string.bt_enable))
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Button(onClick = {
-                context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
-            }) {
-                Text(stringResource(R.string.bt_open_settings))
-            }
-        }
+        FullScreenGate(
+            modifier = modifier,
+            icon = Icons.Filled.Lock,
+            title = stringResource(R.string.bt_title),
+            body = stringResource(R.string.bt_required_message),
+            primaryLabel = stringResource(R.string.bt_enable),
+            onPrimary = { launcher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) },
+            secondaryLabel = stringResource(R.string.bt_open_settings),
+            onSecondary = { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+        )
     }
 }
 
 @Composable
 private fun PermissionRationale(
     modifier: Modifier = Modifier,
-    onRequest: () -> Unit
+    showSettings: Boolean,
+    onRequest: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    FullScreenGate(
+        modifier = modifier,
+        icon = Icons.Filled.Lock,
+        title = stringResource(R.string.permission_title),
+        body = stringResource(R.string.permission_rationale),
+        primaryLabel = stringResource(R.string.permission_grant),
+        onPrimary = onRequest,
+        secondaryLabel = if (showSettings) stringResource(R.string.permission_open_settings) else null,
+        onSecondary = onOpenSettings
+    )
+}
+
+@Composable
+private fun FullScreenGate(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    body: String,
+    primaryLabel: String,
+    onPrimary: () -> Unit,
+    secondaryLabel: String? = null,
+    onSecondary: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
 ) {
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .padding(32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        IconBadge(icon = icon, size = 72.dp)
+        Spacer(modifier = Modifier.height(24.dp))
         Text(
-            text = stringResource(R.string.permission_rationale),
-            style = MaterialTheme.typography.bodyLarge,
+            text = title,
+            style = MaterialTheme.typography.headlineSmall,
             textAlign = TextAlign.Center
         )
-        Spacer(modifier = Modifier.height(16.dp))
-        Button(onClick = onRequest) {
-            Text(stringResource(R.string.permission_grant))
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = body,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = 420.dp)
+        )
+        Spacer(modifier = Modifier.height(24.dp))
+        Button(onClick = onPrimary, modifier = Modifier.widthIn(min = 220.dp)) {
+            Text(primaryLabel)
+        }
+        if (secondaryLabel != null && onSecondary != null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            TextButton(onClick = onSecondary) {
+                Text(secondaryLabel)
+            }
         }
     }
 }
