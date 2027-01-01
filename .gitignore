@@ -1,4 +1,7 @@
 *.apk
 
+# IDE local state
+.openidea/
+
 # macOS
 .DS_Store
