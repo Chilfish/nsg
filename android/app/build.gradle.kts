@@ -1,6 +1,9 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.android.screenshot)
 }
 
 android {
@@ -88,6 +91,7 @@ android {
         compose = true
         buildConfig = true
     }
+    experimentalProperties["android.experimental.enableScreenshotTest"] = true
 }
 
 dependencies {
@@ -112,4 +116,35 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    screenshotTestImplementation(libs.screenshot.validation.api)
+    screenshotTestImplementation(libs.androidx.compose.ui.tooling)
+}
+
+// Generates res/raw/dependencies.json from the resolved runtime dependencies, so the
+// in-app open source licence list cannot drift from what actually ships in the APK.
+androidComponents {
+    onVariants { variant ->
+        val runtimeClasspath = configurations.named(variant.runtimeConfiguration.name)
+        val outputDir = layout.buildDirectory.dir("generated/dependencies/${variant.name}/res")
+        val generateDependencies = tasks.register<WriteDependencyListTask>(
+            "writeDependenciesJson${variant.name.replaceFirstChar { it.uppercase() }}"
+        ) {
+            // Gradle exposes Maven coordinates through resolved artifacts, not the classpath files.
+            val artifacts = runtimeClasspath.map { configuration ->
+                configuration.incoming.artifactView { lenient(true) }.artifacts.artifacts
+            }
+            artifactCoordinates.set(
+                artifacts.map { resolved ->
+                    resolved.mapNotNull { artifact ->
+                        (artifact.id.componentIdentifier as? ModuleComponentIdentifier)?.let { id ->
+                            "${id.group}:${id.module}:${id.version}"
+                        }
+                    }
+                }
+            )
+            projectName.set("Nikon Smart GPS")
+            output.set(outputDir)
+        }
+        variant.sources.res?.addGeneratedSourceDirectory(generateDependencies, WriteDependencyListTask::output)
+    }
 }
