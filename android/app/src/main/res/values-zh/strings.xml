@@ -163,4 +163,19 @@
     <string name="log_geo_rejected_giving_up">相机持续拒绝 GPS 写入（status=%1$d），已停止自动重连</string>
     <string name="error_geo_rejected">相机拒绝了 GPS 数据（status=%1$d）</string>
     <string name="log_camera_disconnected_reconnecting">相机已断开，正在扫描重连...</string>
+    <string name="log_bluetooth_off">蓝牙已关闭，请先打开再连接</string>
+    <string name="error_bluetooth_off">蓝牙已关闭</string>
+    <string name="log_pairing_stage_timeout">相机未在规定时间内响应握手</string>
+    <string name="log_subscription_failed_retry">启用相机通知失败（status=%1$d），正在重试连接（第 %2$d/%3$d 次）</string>
+    <string name="log_switching_to_classic_bond">相机尚未通过经典蓝牙配对，切换到系统配对流程...</string>
+    <string name="log_reset_pairing_bond_removed">已删除与 %1$s 的蓝牙配对，请重新选择相机进行配对</string>
+    <string name="log_reset_pairing_no_bond">未找到 %1$s 的蓝牙配对</string>
+    <string name="action_reset_pairing">解除配对</string>
+    <string name="log_camera_not_in_pairing_mode">相机 %1$s 没有进入配对广播，请先在相机菜单里进入配对模式再试</string>
+    <string name="action_reset_pairing_short">重置配对</string>
+    <string name="dialog_reset_pairing_title">重置配对？</string>
+    <string name="dialog_reset_pairing_message">将删除已保存的相机和它的蓝牙配对，以便从头再配对一次。相机端可能还保留旧记录，需要在相机菜单里重新配对。</string>
+    <string name="log_fixed_identity_invalid">固定设备 ID 无效（8 或 16 位十六进制），请在高级设置中填写</string>
+    <string name="log_fixed_identity_connected">已用固定设备 ID 连接（未保存，下次可用「连接已保存的相机」</string>
+    <string name="action_connect_fixed_id">用固定 ID 连接</string>
 </resources>

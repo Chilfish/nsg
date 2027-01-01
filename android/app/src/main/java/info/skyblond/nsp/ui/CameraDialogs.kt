@@ -80,6 +80,8 @@ fun SavedCameraDialog(
     onAutoExtract: (PairedCamera) -> Unit,
     onSetDefault: (PairedCamera) -> Unit,
     onDelete: (PairedCamera) -> Unit,
+    onConnectWithFixedId: () -> Unit,
+    hasFixedIdentity: Boolean,
     defaultCameraName: String?,
     onDismiss: () -> Unit
 ) {
@@ -92,7 +94,14 @@ fun SavedCameraDialog(
         title = { Text(stringResource(R.string.dialog_select_saved_camera)) },
         text = {
             if (cameras.isEmpty()) {
-                Text(stringResource(R.string.dialog_no_saved_cameras))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.dialog_no_saved_cameras))
+                    if (hasFixedIdentity) {
+                        TextButton(onClick = onConnectWithFixedId) {
+                            Text(stringResource(R.string.action_connect_fixed_id))
+                        }
+                    }
+                }
             } else {
                 LazyColumn {
                     if (cameras.size > 1) {

@@ -38,6 +38,9 @@ object BleHelpers {
         fixedDeviceId: Long?
     ): Boolean {
         if (namesMatch(name, camera.name)) return true
+        // After a successful classic bond the camera reports the controller name we wrote
+        // (e.g. Android_24117RK2CC_7936) instead of its own Z_30_... advertisement name.
+        if (camera.controllerName.isNotBlank() && namesMatch(name, camera.controllerName)) return true
         val idMatched = advertisedId != null &&
             (advertisedId == camera.device || advertisedId == fixedDeviceId)
         return name.isNullOrBlank() && idMatched

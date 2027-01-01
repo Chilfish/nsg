@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
+import androidx.core.content.ContextCompat
 import info.skyblond.nsp.ble.GeoPayloadGenerator
 import info.skyblond.nsp.data.DiscoveredCamera
 import info.skyblond.nsp.data.PairedCamera
@@ -111,9 +112,15 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
-        try {
-            startService(Intent(this, CameraConnectionService::class.java))
-        } catch (_: Exception) {
+        // The service is already foreground + START_STICKY, so it survives the task swipe on its
+        // own. An explicit startService() here is a no-op while started and throws on Android 12+
+        // when the app is in the background (ForegroundServiceStartNotAllowedException), which the
+        // old catch swallowed — keep it only for pre-O where a restarted service could be killed.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            try {
+                startService(Intent(this, CameraConnectionService::class.java))
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -171,6 +178,42 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
     fun connectToSavedCamera(camera: PairedCamera) = pairingSession.connectToSavedCamera(camera)
 
     fun startAutoExtract(camera: PairedCamera) = pairingSession.startAutoExtract(camera)
+
+    /** Drop the saved pairing + system bond of the current/saved camera so it can be re-paired. */
+    fun resetPairing() {
+        serviceScope.launch {
+            geoTimeoutJob?.cancel()
+            geoTimeoutJob = null
+            keepAliveJob?.cancel()
+            stopLocationUpdates()
+            pairingSession.resetPairing()
+            updateServiceState(ConnectionState.Idle)
+        }
+    }
+
+    /**
+     * Connect using the manually entered fixed device ID when no camera is saved or connected.
+     * Useful after SnapBridge paired with the camera (only its identity is known).
+     */
+    fun connectWithFixedIdentity() {
+        val fixed = settingsRepository.fixedIdentity()
+        if (fixed == null) {
+            logEvent(getString(R.string.log_fixed_identity_invalid))
+            return
+        }
+        serviceScope.launch {
+            val name = settingsRepository.spoofControllerName() ?: BleHelpers.DEFAULT_CONTROLLER_NAME
+            val camera = PairedCamera(
+                name = name,
+                address = "",
+                addressType = android.bluetooth.BluetoothDevice.DEVICE_TYPE_LE,
+                device = fixed.device,
+                nonce = fixed.nonce ?: 0L,
+                controllerName = name
+            )
+            pairingSession.connectWithFixedIdentity(camera)
+        }
+    }
 
     fun disconnect() {
         serviceScope.launch {
@@ -304,23 +347,38 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
                 .minByOrNull { it.accuracy }
             lastLocation?.let(::sendGeo)
 
+            // The Looper overload is deprecated since API 30; the Executor overload is the
+            // current API and is safe across Android 17 foreground-service location delivery.
+            val executor = ContextCompat.getMainExecutor(this)
+            @Suppress("DEPRECATION")
+            val legacyRequest: (String, Long, Float, LocationListener) -> Unit = { provider, interval, dist, listener ->
+                lm.requestLocationUpdates(provider, interval, dist, listener, Looper.getMainLooper())
+            }
             if (hasGps) {
-                lm.requestLocationUpdates(
-                    LocationManager.GPS_PROVIDER,
-                    GPS_UPDATE_INTERVAL_MS,
-                    GPS_UPDATE_MIN_DISTANCE_M,
-                    locationListener,
-                    Looper.getMainLooper()
-                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    lm.requestLocationUpdates(
+                        LocationManager.GPS_PROVIDER,
+                        GPS_UPDATE_INTERVAL_MS,
+                        GPS_UPDATE_MIN_DISTANCE_M,
+                        executor,
+                        locationListener
+                    )
+                } else {
+                    legacyRequest(LocationManager.GPS_PROVIDER, GPS_UPDATE_INTERVAL_MS, GPS_UPDATE_MIN_DISTANCE_M, locationListener)
+                }
             }
             if (hasNetwork) {
-                lm.requestLocationUpdates(
-                    LocationManager.NETWORK_PROVIDER,
-                    NETWORK_UPDATE_INTERVAL_MS,
-                    GPS_UPDATE_MIN_DISTANCE_M,
-                    locationListener,
-                    Looper.getMainLooper()
-                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    lm.requestLocationUpdates(
+                        LocationManager.NETWORK_PROVIDER,
+                        NETWORK_UPDATE_INTERVAL_MS,
+                        GPS_UPDATE_MIN_DISTANCE_M,
+                        executor,
+                        locationListener
+                    )
+                } else {
+                    legacyRequest(LocationManager.NETWORK_PROVIDER, NETWORK_UPDATE_INTERVAL_MS, GPS_UPDATE_MIN_DISTANCE_M, locationListener)
+                }
             }
             logEvent(getString(R.string.log_location_tracking_enabled))
         } catch (e: SecurityException) {

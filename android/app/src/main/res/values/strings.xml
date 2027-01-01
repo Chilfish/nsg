@@ -164,4 +164,19 @@
     <string name="log_geo_rejected_giving_up">Camera kept rejecting GPS writes (status=%1$d); stopped auto-reconnect</string>
     <string name="error_geo_rejected">GPS rejected by camera (status=%1$d)</string>
     <string name="log_camera_disconnected_reconnecting">Camera disconnected; scanning to reconnect...</string>
+    <string name="log_bluetooth_off">Bluetooth is off; turn it on to connect</string>
+    <string name="error_bluetooth_off">Bluetooth is turned off</string>
+    <string name="log_pairing_stage_timeout">Camera did not respond to the handshake in time</string>
+    <string name="log_subscription_failed_retry">Enabling notifications failed (status=%1$d); retrying connection (%2$d/%3$d)</string>
+    <string name="log_switching_to_classic_bond">Camera not yet bonded over classic Bluetooth; switching to system pairing...</string>
+    <string name="log_reset_pairing_bond_removed">Removed previous Bluetooth pairing with %1$s; choose the camera again to re-pair</string>
+    <string name="log_reset_pairing_no_bond">No Bluetooth pairing found for %1$s</string>
+    <string name="action_reset_pairing">Unpair</string>
+    <string name="log_camera_not_in_pairing_mode">Camera %1$s was not advertising for pairing. Put it in pairing mode (Smartphone connection) and try again</string>
+    <string name="action_reset_pairing_short">Reset pairing</string>
+    <string name="dialog_reset_pairing_title">Reset pairing?</string>
+    <string name="dialog_reset_pairing_message">Removes the saved camera and its Bluetooth pairing so you can pair from scratch. The camera may keep its old record until you pair again in its menu.</string>
+    <string name="log_fixed_identity_invalid">No valid fixed device ID (8 or 16 hex digits); set it in Advanced settings</string>
+    <string name="log_fixed_identity_connected">Connected with the fixed device ID (not saved; add it via Connect saved next time)</string>
+    <string name="action_connect_fixed_id">Connect with fixed ID</string>
 </resources>

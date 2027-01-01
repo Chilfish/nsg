@@ -29,7 +29,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -216,6 +218,12 @@ private fun MainScreen(viewModel: MainViewModel) {
                     ) {
                         StatusSection(uiState = uiState, compact = true)
                         BatteryButton(batteryExempt = batteryExempt, onClick = onBatteryClick)
+                        ResetPairingButton(
+                            // Also available in the error state (where a failed pairing usually
+                            // ends up) so a stuck pairing can always be reset.
+                            enabled = !connectionInProgress || uiState.connectionState is ConnectionState.Error,
+                            onReset = { viewModel.onResetPairingClicked() }
+                        )
                     }
                     Column(
                         modifier = Modifier
@@ -309,6 +317,12 @@ private fun MainScreen(viewModel: MainViewModel) {
                             modifier = Modifier.fillMaxWidth()
                         )
                         BatteryButton(batteryExempt = batteryExempt, onClick = onBatteryClick)
+                        ResetPairingButton(
+                            // Also available in the error state (where a failed pairing usually
+                            // ends up) so a stuck pairing can always be reset.
+                            enabled = !connectionInProgress || uiState.connectionState is ConnectionState.Error,
+                            onReset = { viewModel.onResetPairingClicked() }
+                        )
                     }
                 }
             }
@@ -330,6 +344,8 @@ private fun MainScreen(viewModel: MainViewModel) {
                     onAutoExtract = { viewModel.onAutoExtractClicked(it) },
                     onSetDefault = { viewModel.onSetDefaultCamera(it) },
                     onDelete = { viewModel.onDeleteCamera(it) },
+                    onConnectWithFixedId = { viewModel.onConnectWithFixedIdClicked() },
+                    hasFixedIdentity = settingsRepo.fixedIdentity() != null,
                     defaultCameraName = uiState.defaultCameraName,
                     onDismiss = { viewModel.onDismissSavedDialog() }
                 )
@@ -549,6 +565,39 @@ private fun ActionButton(
         } else {
             Text(text)
         }
+    }
+}
+
+/** Reset the saved pairing (and system bond) so the camera can be paired from scratch. */
+@Composable
+private fun ResetPairingButton(enabled: Boolean, onReset: () -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    OutlinedButton(
+        onClick = { confirm = true },
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(stringResource(R.string.action_reset_pairing_short))
+    }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text(stringResource(R.string.dialog_reset_pairing_title)) },
+            text = { Text(stringResource(R.string.dialog_reset_pairing_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = false
+                    onReset()
+                }) {
+                    Text(stringResource(R.string.action_reset_pairing_short))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirm = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
     }
 }
 

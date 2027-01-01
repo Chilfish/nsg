@@ -176,6 +176,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         service?.deleteCamera(camera)
     }
 
+    fun onResetPairingClicked() {
+        ensureServiceStarted()
+        service?.resetPairing()
+    }
+
+    fun onConnectWithFixedIdClicked() {
+        ensureServiceStarted()
+        service?.connectWithFixedIdentity()
+        _uiState.update { it.copy(showSavedDialog = false) }
+    }
+
     fun onDismissDiscoveredDialog() {
         service?.stopScan()
         _uiState.update { it.copy(showDiscoveredDialog = false) }
