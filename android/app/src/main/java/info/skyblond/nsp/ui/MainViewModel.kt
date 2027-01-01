@@ -18,6 +18,8 @@ import info.skyblond.nsp.data.LocationRefreshMode
 import info.skyblond.nsp.data.PairedCamera
 import info.skyblond.nsp.data.PairingDataSelection
 import info.skyblond.nsp.data.SettingsRepository
+import info.skyblond.nsp.map.MapSource
+import info.skyblond.nsp.map.MapSources
 import info.skyblond.nsp.service.ActivityEvent
 import info.skyblond.nsp.service.CameraConnectionService
 import info.skyblond.nsp.service.ConnectionState
@@ -85,7 +87,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 spoofName = settingsRepository.spoofControllerName() ?: "",
                 fixedDeviceId = settingsRepository.fixedDeviceIdRaw() ?: "",
                 locationRefreshMode = settingsRepository.locationRefreshMode(),
-                locationAccuracy = settingsRepository.locationAccuracy()
+                locationAccuracy = settingsRepository.locationAccuracy(),
+                showMapPreview = settingsRepository.mapPreviewEnabled(),
+                mapSource = settingsRepository.mapSource()
             )
         }
     }
@@ -337,6 +341,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(fixedDeviceId = sanitized) }
     }
 
+    fun setShowMapPreview(enabled: Boolean) {
+        settingsRepository.setMapPreviewEnabled(enabled)
+        _uiState.update { it.copy(showMapPreview = enabled) }
+    }
+
+    fun setMapSource(source: MapSource) {
+        settingsRepository.setMapSource(source)
+        _uiState.update { it.copy(mapSource = source) }
+    }
+
     // -------------------------------------------------------------------------
     // Updates (manual only; nothing runs in the background)
     // -------------------------------------------------------------------------
@@ -379,6 +393,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val locationRefreshMode: LocationRefreshMode = LocationRefreshMode.BALANCED,
         val locationAccuracy: LocationAccuracy = LocationAccuracy.DEFAULT,
         val spoofName: String = "",
-        val fixedDeviceId: String = ""
+        val fixedDeviceId: String = "",
+        val showMapPreview: Boolean = true,
+        val mapSource: MapSource = MapSources.OpenFreeMap
     )
 }

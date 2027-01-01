@@ -10,6 +10,7 @@ Decide the screen's question first; pick content by that question, not by the da
 | Screen | Question it answers | Primary action |
 | --- | --- | --- |
 | Home | How is my camera right now? | Connect / Disconnect / Wake camera / Sync clock & location |
+| Map | Where am I on the map right now? | Recenter map |
 | Pair | How do I get a camera paired? | Choose a camera / Search again / Done |
 | Settings | Which behavior do I change? | Camera management, switches, permission entries |
 | Camera details (sheet) | What are all the facts about this camera? | Reset pairing |
@@ -32,7 +33,8 @@ Scaffold(contentPadding = padding) {          // insets from the system
 - No `TopAppBar`. The header is a plain `Row`: a `FilledTonalIconButton` for back/close/settings and
   the page title at `headlineLarge` SemiBold, 12dp apart.
 - Home: title "Your camera" (`home_title`) on the left, `FilledTonalIconButton(Settings)` on the
-  right. Settings: back button + "Settings". Pair: close button + "Pair a camera".
+  right. Settings: back button + "Settings". Pair: close button + "Pair a camera". Map: back button
+  + "Location map".
 - The camera name on Home is `headlineMedium` inside the hero, right under the status pill; it
   replaces a section title — no extra label above the card says what it is.
 - The page-level scroll and width cap are inside `ScreenColumn`; screens do not add their own
@@ -42,8 +44,9 @@ Scaffold(contentPadding = padding) {          // insets from the system
 
 | Type | Screens | Structure |
 | --- | --- | --- |
-| Status hub | Home | One hero card + info tiles + activity + banner |
+| Status hub | Home | One hero card + map preview + info tiles + activity + banner |
 | Management list | Settings | Section title + one card per section |
+| Map | Map | Header + full-screen interactive map with recenter action |
 | Wizard | Pair | Header + stage content with `AnimatedContent` |
 | Details sheet | Camera details | Header row + grouped cards + destructive action |
 
@@ -55,6 +58,7 @@ readable on one screen through cards and tone, not through explanatory text.
 | Block | Content | Weight |
 | --- | --- | --- |
 | Hero card | Status pill, "Camera details" text button, camera name, one detail line, primary action | Heaviest: 26dp, 24dp padding, `primaryContainer` when connected |
+| Map preview | `MapPreviewCard`: 200dp live map, custom marker, connectivity badge, no-location overlay, attribution, expand button | Second: 20dp corners, `surfaceContainerLow`; hidden when **Show map preview** is off |
 | Info tiles | 2-column grid of `InfoTile`: label + 18dp glyph, value `titleLarge` | Second: 20dp, `surfaceContainerLow` |
 | Recent activity | `ActivitySection`: last 5 `ActivityEvent` rows | Lightest: `surfaceContainerLow`, 32dp badges |
 | Banner | `BackgroundBanner` when battery optimization is not exempt | Warning tone, only when needed |
@@ -89,6 +93,28 @@ Info tiles (`InfoTiles`, `chunked(2)`, each row `height(IntrinsicSize.Min)`, sin
 Serial number and pairing fields are **not** on Home; they live in Camera details. Actions that
 change settings are not on Home either; Home only shows current state and the connection action.
 
+Map preview (`MapPreviewCard`):
+
+- 200dp rounded card (`LocationMap`), non-interactive, follows every new fix (initial camera span
+  ~800m on the fix). The empty-camera state also shows it under the pair prompt, so a fresh install
+  has a live map with the explicit **No location available** overlay until a fix arrives.
+- Custom centred 20dp marker drawn as a `SymbolLayer` icon (no second system marker). The expand
+  button (`ExpandGlyph`, top end, 48dp `FilledTonalIconButton`) opens the Map page.
+- Top start connectivity badge: checking / loading / map loaded / offline / map data unavailable,
+  mirroring iOS `MapConnectivityStatus`. Offline and tile failure are distinguishable by icon,
+  container color and text.
+- Attribution sits bottom start in `labelSmall` on a translucent surface.
+- When a GCJ-02 source (AMap) is selected, only the marker and camera use the converted coordinate;
+  numeric UI and GEO payloads stay WGS-84.
+
+Map page (`MapScreen`):
+
+- Header skeleton (back button + "Location map"); the map fills the rest of the screen.
+- Interactive pan/zoom, no recentering when new fixes arrive. The bottom-end recenter
+  `FilledTonalIconButton` (shown only with a fix) is the only way to move the camera back to the
+  current fix.
+- Same marker, badge, no-location overlay and attribution as the preview.
+
 ## 5. Settings sections
 
 One `SettingsSection(title)` per card: `titleSmall` + `onSurfaceVariant`, then a 20dp
@@ -98,6 +124,7 @@ One `SettingsSection(title)` per card: `titleSmall` + `onSurfaceVariant`, then a
 | --- | --- |
 | Cameras | `SavedCameraCard` list (inside the card, not separate cards) + `InCardActionRow` list |
 | Connection & sync | `SettingSwitchRow` Auto connect, `SettingSwitchRow` Set camera clock, `SettingSwitchRow` Use GPS, `LocationRefreshSetting`, `LocationAccuracySetting` |
+| Map | `SettingSwitchRow` Show map preview (`Place`), `MapSourceSetting` segmented picker (OpenFreeMap / AMap / Google) with the selected source's region + coordinate-system description |
 | Background (`Background`) | `SettingStatusRow` Let the app run in the background (`CheckCircle`), Location access (`LocationOn`), Notifications (`Notifications`) |
 | Advanced (no section title; its own card) | `SettingSwitchRow` "Advanced Settings" (`Build`) opens `AnimatedVisibility` with two `OutlinedTextField`s (controller name, controller ID) and a nested collapsible event log (`AutoMirrored.Filled.List`, 36dp `secondaryContainer` badge + `Switch`) |
 | About | Centered `settings_about_body` / `settings_about_text` |

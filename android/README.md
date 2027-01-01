@@ -21,6 +21,7 @@ Phones tested so far: Huawei Mate 40 Pro, Huawei MatePad Pro 10.8, and an Androi
 - Recovers the SnapBridge device identity from an existing pairing, so you can switch between SnapBridge and this app without deleting the pairing record.
 - Injects real GPS and network location into the camera, with a user-selected update cadence (Power saver, Balanced, Realtime).
 - Tracks location independently of the camera with a persisted **Use GPS** switch: fixes are acquired while disconnected, cached, and only written once a camera connects.
+- Shows a live location map on Home (preview card, expandable to full screen) with keyless map sources: OpenFreeMap vector tiles globally, AMap raster tiles in mainland China (GCJ-02 display conversion only), and Google raster tiles elsewhere; the source can be changed in Settings and is remembered.
 - Syncs the phone clock to the camera's `TIME` characteristic on connect (UTC timestamp plus timezone offsets).
 - Keeps a foreground service alive in the background with an adaptive BLE watcher: a short fast scan window after activity, then a low-power scan for standby.
 - Detects a powered-on camera that has gone to sleep (screen off, Bluetooth still advertising) and stays passive: it keeps a low-power watcher and connects only when the camera wakes (half-press) or the user taps **Wake camera**; opening the app does not wake the camera.
@@ -77,11 +78,17 @@ Open **Settings** from the Home screen. The important options are:
 
 - **Connection & sync**: **Connect automatically** (reconnect when the camera is switched on), **Set camera clock** (write the `TIME` characteristic on connect), and **Use GPS** (acquire location with or without a connected camera; turning it off does not affect the camera connection).
 - **Location updates**: **Power saver** (on connect, then every 5 minutes), **Balanced** (about every minute, or when you move), and **Realtime** (every 15 seconds while moving).
+- **Map**: **Show map preview** (hides the Home map card) and **Map source** (OpenFreeMap, AMap, or Google). The default follows the device region and any explicit choice is saved.
 - **Preferred camera**: the camera to use when more than one is saved.
 - **Background**: battery-optimisation exemption status and a shortcut to allow background running.
 - **Permissions**: location and notification access status.
 - **Cameras**: connect now, make automatic / stop connecting automatically, recover controller ID from SnapBridge, connect with a saved controller ID, reset pairing, and forget a camera.
 - **Advanced**: controller name shown to the camera and the controller ID (normally filled in automatically).
+
+## Network use
+
+The app only uses the network in two cases: manual update checks from **About → Updates** (check and download), and loading map tiles or style data for the live map from the map source selected in Settings. Location coordinates sent to the camera and displayed in the numeric details are always WGS-84; GCJ-02 conversion only exists for rendering AMap tiles.
+
 
 ## Known issues
 

@@ -117,6 +117,8 @@ private fun ConnectedApp(viewModel: MainViewModel) {
             onGpsEnabledChange = { viewModel.setGpsEnabled(it) },
             onLocationRefreshChange = { viewModel.setLocationRefreshMode(it) },
             onLocationAccuracyChange = { viewModel.setLocationAccuracy(it) },
+            onMapPreviewChange = { viewModel.setShowMapPreview(it) },
+            onMapSourceChange = { viewModel.setMapSource(it) },
             onSpoofNameChange = { viewModel.setSpoofName(it) },
             onFixedDeviceIdChange = { viewModel.setFixedDeviceId(it) },
             onAllowBackground = requestBatteryExemption,

@@ -30,6 +30,7 @@ import info.skyblond.nsp.data.LocationAccuracy
 import info.skyblond.nsp.data.LocationRefreshMode
 import info.skyblond.nsp.data.PairedCamera
 import info.skyblond.nsp.data.PairingDataSelection
+import info.skyblond.nsp.map.MapSource
 import info.skyblond.nsp.update.UpdateSnapshot
 import info.skyblond.nsp.ui.theme.Motion
 
@@ -54,6 +55,8 @@ class AppActions(
     val onGpsEnabledChange: (Boolean) -> Unit = {},
     val onLocationRefreshChange: (LocationRefreshMode) -> Unit = {},
     val onLocationAccuracyChange: (LocationAccuracy) -> Unit = {},
+    val onMapPreviewChange: (Boolean) -> Unit = {},
+    val onMapSourceChange: (MapSource) -> Unit = {},
     val onSpoofNameChange: (String) -> Unit = {},
     val onFixedDeviceIdChange: (String) -> Unit = {},
     val onAllowBackground: () -> Unit = {},
@@ -63,7 +66,7 @@ class AppActions(
     val onInstallUpdate: () -> Unit = {}
 )
 
-private enum class AppScreen { Home, Pair, Settings, About }
+private enum class AppScreen { Home, Pair, Settings, About, Map }
 
 /**
  * The whole app UI as a pure function of [uiState] and [actions]. Kept free of Android
@@ -101,6 +104,7 @@ fun NikonApp(
             screen = when (screen) {
                 AppScreen.Pair -> pairReturnTo
                 AppScreen.About -> AppScreen.Settings
+                AppScreen.Map -> AppScreen.Home
                 else -> AppScreen.Home
             }
         } finally {
@@ -159,6 +163,10 @@ fun NikonApp(
                     onDisconnect = actions.onDisconnect,
                     onSyncNow = actions.onSyncNow,
                     onOpenDetails = { detailsCameraName = it.name },
+                    onOpenMap = {
+                        forward = true
+                        screen = AppScreen.Map
+                    },
                     onAllowBackground = actions.onAllowBackground
                 )
 
@@ -203,6 +211,8 @@ fun NikonApp(
                     onGpsEnabledChange = actions.onGpsEnabledChange,
                     onLocationRefreshChange = actions.onLocationRefreshChange,
                     onLocationAccuracyChange = actions.onLocationAccuracyChange,
+                    onMapPreviewChange = actions.onMapPreviewChange,
+                    onMapSourceChange = actions.onMapSourceChange,
                     onSpoofNameChange = actions.onSpoofNameChange,
                     onFixedDeviceIdChange = actions.onFixedDeviceIdChange,
                     onAllowBackground = actions.onAllowBackground,
@@ -225,6 +235,14 @@ fun NikonApp(
                     onDownloadUpdate = actions.onDownloadUpdate,
                     onCancelUpdateDownload = actions.onCancelUpdateDownload,
                     onInstallUpdate = actions.onInstallUpdate
+                )
+
+                AppScreen.Map -> MapScreen(
+                    uiState = uiState,
+                    onBack = {
+                        forward = false
+                        screen = AppScreen.Home
+                    }
                 )
             }
         }

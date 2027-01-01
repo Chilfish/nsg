@@ -75,6 +75,21 @@ rows), 32dp (activity rows).
 Wraps M3 Expressive `LoadingIndicator` with `size` (default 40dp) and `color` (default `primary`). Use
 for in-progress states; do not draw custom spinners.
 
+### Map components (`LocationMap.kt` / `MapLibreMapCanvas.kt`)
+
+| Component | Role |
+| --- | --- |
+| `LocationMap` | Shared map surface for the Home preview and the Map page: converts the WGS-84 fix for display (GCJ-02 only when the selected source uses it), renders marker, connectivity badge, no-location overlay and attribution, and delegates to MapLibre in the app or a deterministic placeholder in previews/tests |
+| `MapPreviewCard` | 200dp Home preview card with the top-end expand button (`ExpandGlyph`) |
+| `MapScreen` | Full-screen interactive map page with header skeleton and bottom-end recenter button |
+| `MapLibreMapCanvas` | `AndroidView` hosting MapLibre `MapView` with lifecycle observer, style loader (vector style URL or raster `TileSet`), `SymbolLayer` marker and camera follow policy; `MapView.onDestroy()` runs on dispose |
+| `MapConnectivityBadge` | Top-start pill: checking/loading (`AppLoadingIndicator`), map loaded (`CheckCircle`, `primaryContainer`), offline (`Warning`, `tertiaryContainer`), map data unavailable (`Warning`, `errorContainer`) |
+| `NoLocationOverlay` | Centred `LocationOn` + "No location available" surface when there is no valid fix |
+
+Previews and instrumented UI tests provide `LocalMapRendering = MapRendering.Placeholder` (auto in
+inspection mode) so no MapLibre classes or network are touched; `LocalMapConnectivityOverride`
+pins the badge state for deterministic tests.
+
 ## 2. Glyphs
 
 `Glyphs.kt` draws outline Canvas glyphs for concepts `material-icons-core` does not ship. They tint
@@ -87,6 +102,7 @@ different one is needed.
 | `ClockGlyph` | Camera clock | Feature rows, Home clock tile, Settings sync-clock row, activity rows |
 | `BatteryGlyph(level, …)` | Battery with fill by percent | Home battery tile |
 | `BluetoothGlyph` | Bluetooth | Defined for pairing contexts; not used on any current screen |
+| `ExpandGlyph` | Corner-bracket expand icon | Home map preview expand button |
 
 Use `material-icons-core` for everything else (`Settings`, `LocationOn`, `Refresh`, `PlayArrow`,
 `Add`, `Delete`, `CheckCircle`, `Notifications`, `Build`, `Warning`, `Info`, `MoreVert`,

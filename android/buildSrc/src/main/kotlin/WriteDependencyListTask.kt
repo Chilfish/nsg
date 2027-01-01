@@ -35,7 +35,22 @@ private val projectByGroupPrefix: List<Pair<String, ProjectEntry>> = listOf(
     "com.android.tools" to ProjectEntry(
         "AndroidX Core Library Desugaring", "https://developer.android.com/jetpack/androidx/releases/core", APACHE_2
     ),
-    "org.jspecify" to ProjectEntry("JSpecify", "https://github.com/jspecify/jspecify", APACHE_2)
+    "org.jspecify" to ProjectEntry("JSpecify", "https://github.com/jspecify/jspecify", APACHE_2),
+    "org.maplibre" to ProjectEntry(
+        "MapLibre Native", "https://github.com/maplibre/maplibre-native", "BSD 2-Clause License"
+    ),
+    "com.squareup.okhttp3" to ProjectEntry(
+        "OkHttp", "https://github.com/square/okhttp", APACHE_2
+    ),
+    "com.squareup.okio" to ProjectEntry(
+        "Okio", "https://github.com/square/okio", APACHE_2
+    ),
+    "com.google.code.gson" to ProjectEntry(
+        "Gson", "https://github.com/google/gson", APACHE_2
+    ),
+    "com.jakewharton.timber" to ProjectEntry(
+        "Timber", "https://github.com/JakeWharton/timber", APACHE_2
+    )
 )
 
 /**

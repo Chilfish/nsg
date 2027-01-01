@@ -129,6 +129,33 @@ fun BatteryGlyph(
     }
 }
 
+/** Four outward corner brackets, used for the "expand map" action. */
+@Composable
+fun ExpandGlyph(
+    modifier: Modifier = Modifier,
+    tint: Color = LocalContentColor.current,
+    strokeWidth: Dp = 1.8.dp
+) {
+    Canvas(modifier.size(20.dp)) {
+        val width = strokeWidth.toPx()
+        val w = size.width
+        val h = size.height
+        val inset = w * 0.14f
+        val arm = w * 0.24f
+        val corners = listOf(
+            Offset(inset, inset) to Offset(inset + arm, inset),
+            Offset(inset, inset) to Offset(inset, inset + arm),
+            Offset(w - inset, inset) to Offset(w - inset - arm, inset),
+            Offset(w - inset, inset) to Offset(w - inset, inset + arm),
+            Offset(inset, h - inset) to Offset(inset + arm, h - inset),
+            Offset(inset, h - inset) to Offset(inset, h - inset - arm),
+            Offset(w - inset, h - inset) to Offset(w - inset - arm, h - inset),
+            Offset(w - inset, h - inset) to Offset(w - inset, h - inset - arm)
+        )
+        corners.forEach { (start, end) -> drawLine(color = tint, start = start, end = end, strokeWidth = width, cap = StrokeCap.Round) }
+    }
+}
+
 /** Bluetooth rune: the vertical stem with two angular loops. */
 @Composable
 fun BluetoothGlyph(
