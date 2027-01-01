@@ -75,6 +75,7 @@
     <string name="home_location_when_connected">Location is shared while connected</string>
     <string name="home_location_last_sent">Last shared %1$s</string>
     <string name="home_location_never_sent">Not shared yet</string>
+    <string name="home_location_sending">Sending to camera…</string>
     <string name="home_clock_synced">Camera clock matches your phone</string>
     <string name="home_clock_syncs_automatically">The camera’s clock is set automatically when it connects.</string>
     <string name="home_battery_low">Camera battery %1$d%%</string>
@@ -338,10 +339,14 @@
 
     <!-- Service / UI log messages (also shown in the diagnostics sheet) -->
     <string name="log_not_ready_cannot_send_gps">Not ready - cannot send GPS</string>
-    <string name="gps_sent_manually">Location sent</string>
+    <string name="gps_sending_manually">Sending location</string>
     <string name="gps_send_refused_no_fix">Location not sent: waiting for a GPS fix</string>
     <string name="gps_send_refused_stale">Location not sent: the GPS fix is stale; waiting for a fresh one</string>
     <string name="gps_send_refused_accuracy">Location not sent: GPS accuracy is too low (needs within %1$d m)</string>
+    <string name="gps_not_sent">GPS was not sent: %1$s</string>
+    <string name="gps_send_rejected">the camera rejected the update</string>
+    <string name="gps_send_timeout">the camera did not respond in time</string>
+    <string name="gps_send_write_failed">Bluetooth write failed (status %1$d)</string>
     <string name="log_time_synced">Camera clock set to phone time</string>
     <string name="log_not_ready_cannot_sync">Not connected - cannot sync clock</string>
     <string name="camera_found_connecting">%1$s is on - connecting…</string>
@@ -353,8 +358,8 @@
     <string name="log_removed_startup_default">Removed %1$s as the startup default</string>
     <string name="log_set_startup_default">Set %1$s as the startup default</string>
     <string name="log_deleted_camera">Deleted %1$s</string>
-    <string name="log_gps_sent_coords">Location sent (%1$.5f, %2$.5f)</string>
-    <string name="log_gps_write_timeout">GPS write timed out; back to ready</string>
+    <string name="log_gps_sending_coords">Sending location (%1$.5f, %2$.5f)</string>
+    <string name="log_gps_write_timeout">GPS write timed out; waiting for reconnection</string>
     <string name="log_gps_write_success">Location sent</string>
     <string name="log_no_location_source">No location source available</string>
     <string name="log_location_tracking_enabled">Location tracking enabled (battery saver)</string>

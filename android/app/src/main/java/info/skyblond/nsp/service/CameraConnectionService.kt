@@ -70,8 +70,8 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
 
     private var locationManager: LocationManager? = null
     private var lastLocation: Location? = null
-    private var lastSentLocation: Location? = null
-    private var lastSentTime: Long = 0L
+    private val geoTransfer = LocationSendStateMachine()
+    private var pendingMilestone = false
     private var pairingInProgress = false
     private var userStopped = false
     private var failureCount = 0
@@ -199,8 +199,6 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         }
     }
 
-    override fun provideLocationForSync(): Location? = usableLocation()
-
     override fun onSessionReady() {
         val wasPairing = pairingInProgress
         val wokeFromStandby = pendingWake
@@ -215,6 +213,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         retryJob?.cancel()
         retryJob = null
         locationMilestoneSentForConnection = false
+        resetGeoTransferForConnection()
         startLocationUpdates(sendCached = false)
         val name = _activeCameraName.value ?: savedCameras.value.firstOrNull()?.name.orEmpty()
         if (wokeFromStandby) {
@@ -244,12 +243,14 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         stopKeepAlive()
         stopLocationUpdates()
         reconnectJob?.cancel()
+        endGeoTransferSession()
     }
 
     override fun onSessionLost() {
         stopKeepAlive()
         stopLocationUpdates()
         retryJob?.cancel()
+        endGeoTransferSession()
         pairingInProgress = false
         pendingWake = false
         wakeProbeRetries = 0
@@ -326,9 +327,32 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         }
     }
 
-    override fun onGeoWriteCompleted() {
+    override fun onGeoWriteResult(result: GeoWriteResult) {
+        val token = geoTransfer.pendingToken ?: return
         geoTimeoutJob?.cancel()
         geoTimeoutJob = null
+        when (result) {
+            GeoWriteResult.Acknowledged -> {
+                if (!geoTransfer.onAcknowledged(token)) return
+                val sendMilestone = pendingMilestone
+                pendingMilestone = false
+                publishGpsState()
+                if (sendMilestone) {
+                    locationMilestoneSentForConnection = true
+                    milestone(ActivityKind.Location, getString(R.string.milestone_location_sent))
+                }
+            }
+            is GeoWriteResult.Rejected -> {
+                failGeoWrite(token, getString(R.string.gps_send_rejected), geoTransfer::onRejected)
+            }
+            is GeoWriteResult.Failed -> {
+                failGeoWrite(
+                    token,
+                    getString(R.string.gps_send_write_failed, result.status),
+                    geoTransfer::onWriteFailed
+                )
+            }
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -474,8 +498,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         wakeProbeRetries = 0
         lastActivityAt = 0L
         retryJob?.cancel()
-        geoTimeoutJob?.cancel()
-        geoTimeoutJob = null
+        endGeoTransferSession()
         serviceScope.launch {
             if (userInitiated) stopWatchingForCamera()
             pairingSession.disconnect()
@@ -504,8 +527,9 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
                 refuseManualSend(rejection ?: LocationQuality.Rejection.NoFix)
                 return@launch
             }
-            sendGeo(location, forceMilestone = true)
-            logEvent(getString(R.string.gps_sent_manually))
+            if (sendGeo(location, forceMilestone = true)) {
+                logEvent(getString(R.string.gps_sending_manually))
+            }
         }
     }
 
@@ -582,14 +606,13 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
     private fun syncClock(fromSessionReady: Boolean) {
         val sync = settingsRepository.syncClockEnabled()
         if (fromSessionReady && !sync) return
-        val rejection = currentLocationRejection()
-        pairingSession.writeTime(syncLocation = rejection == null)
+        val location = lastLocation
+        val rejection = LocationQuality.rejection(location?.toQualityFix(), System.currentTimeMillis())
+        pairingSession.writeTime()
         milestone(ActivityKind.Clock, getString(R.string.milestone_clock_synced))
-        if (rejection == null) {
-            locationMilestoneSentForConnection = true
-            _gpsState.update { it.copy(manualSendRejection = null) }
-            milestone(ActivityKind.Location, getString(R.string.milestone_location_sent))
-        } else if (!fromSessionReady) {
+        if (location != null && rejection == null) {
+            sendGeo(location, forceMilestone = true)
+        } else if (rejection != null && !fromSessionReady) {
             // The manual "Sync clock & location" still synced the clock; explain why location was skipped.
             refuseManualSend(rejection)
         }
@@ -726,17 +749,21 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
 
     private fun maybeSendGeo(location: Location) {
         if (!state.value.isConnected) return
+        if (geoTransfer.isPaused || geoTransfer.isSending) return
         val mode = settingsRepository.locationRefreshMode()
         val now = System.currentTimeMillis()
-        val last = lastSentLocation
-        val distance = if (last != null) location.distanceTo(last) else Float.MAX_VALUE
+        val last = geoTransfer.lastSentLocation
+        val lastSentTime = geoTransfer.lastSentTime ?: 0L
+        val distance = if (last != null) distanceMeters(last, location) else Float.MAX_VALUE
         if (last == null || distance > mode.minSendDistanceM || now - lastSentTime > mode.maxSendIntervalMs) {
             sendGeo(location)
         }
     }
 
-    private fun sendGeo(location: Location, forceMilestone: Boolean = false) {
-        if (!state.value.isConnected) return
+    private fun sendGeo(location: Location, forceMilestone: Boolean = false): Boolean {
+        if (!state.value.isConnected) return false
+        val token = geoTransfer.beginSend(GeoFix(location.latitude, location.longitude)) ?: return false
+        pendingMilestone = forceMilestone || !locationMilestoneSentForConnection
         val payload = GeoPayloadGenerator.build(
             latitude = location.latitude,
             longitude = location.longitude,
@@ -744,15 +771,45 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
             timestamp = ZonedDateTime.now(ZoneOffset.UTC)
         )
         pairingSession.writeGeo(payload)
-        lastSentLocation = location
-        lastSentTime = System.currentTimeMillis()
-        _gpsState.update { it.copy(lastSentTime = lastSentTime, manualSendRejection = null) }
+        publishGpsState(clearManualRejection = true)
         updateServiceState(ConnectionState.Busy)
-        logEvent(getString(R.string.log_gps_sent_coords, location.latitude, location.longitude))
-        scheduleGeoWriteTimeout()
-        if (forceMilestone || !locationMilestoneSentForConnection) {
-            locationMilestoneSentForConnection = true
-            milestone(ActivityKind.Location, getString(R.string.milestone_location_sent))
+        logEvent(getString(R.string.log_gps_sending_coords, location.latitude, location.longitude))
+        scheduleGeoWriteTimeout(token)
+        return true
+    }
+
+    private fun distanceMeters(from: GeoFix, to: Location): Float {
+        val results = FloatArray(1)
+        Location.distanceBetween(from.latitude, from.longitude, to.latitude, to.longitude, results)
+        return results[0]
+    }
+
+    private fun failGeoWrite(token: Long, reason: String, fail: (Long, String) -> Boolean) {
+        if (!fail(token, reason)) return
+        pendingMilestone = false
+        publishGpsState()
+        val message = getString(R.string.gps_not_sent, reason)
+        logEvent(message)
+        milestone(ActivityKind.Error, message)
+    }
+
+    private fun scheduleGeoWriteTimeout(token: Long) {
+        geoTimeoutJob?.cancel()
+        geoTimeoutJob = serviceScope.launch {
+            delay(GEO_WRITE_TIMEOUT_MS)
+            if (geoTransfer.pendingToken != token) return@launch
+            val reason = getString(R.string.gps_send_timeout)
+            if (!geoTransfer.onTimedOut(token, reason)) return@launch
+            geoTimeoutJob = null
+            pendingMilestone = false
+            publishGpsState()
+            if (state.value is ConnectionState.Busy) {
+                updateServiceState(ConnectionState.Ready)
+            }
+            val message = getString(R.string.gps_not_sent, reason)
+            logEvent(getString(R.string.log_gps_write_timeout))
+            logEvent(message)
+            milestone(ActivityKind.Error, message)
         }
     }
 
@@ -763,14 +820,6 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         accuracyMeters = accuracy,
         timestampMs = time
     )
-
-    private fun currentLocationRejection(nowMs: Long = System.currentTimeMillis()): LocationQuality.Rejection? =
-        LocationQuality.rejection(lastLocation?.toQualityFix(), nowMs)
-
-    private fun usableLocation(nowMs: Long = System.currentTimeMillis()): Location? {
-        val location = lastLocation ?: return null
-        return location.takeIf { LocationQuality.isUsable(it.toQualityFix(), nowMs) }
-    }
 
     private fun refuseManualSend(rejection: LocationQuality.Rejection) {
         _gpsState.update { it.copy(manualSendRejection = rejection) }
@@ -785,15 +834,30 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
         logEvent(message)
     }
 
-    private fun scheduleGeoWriteTimeout() {
-        geoTimeoutJob?.cancel()
-        geoTimeoutJob = serviceScope.launch {
-            delay(10_000)
-            if (state.value is ConnectionState.Busy) {
-                updateServiceState(ConnectionState.Ready)
-                logEvent(getString(R.string.log_gps_write_timeout))
-            }
+    private fun publishGpsState(clearManualRejection: Boolean = false) {
+        _gpsState.update {
+            it.copy(
+                lastSentTime = geoTransfer.lastSentTime,
+                transferState = geoTransfer.transferState,
+                manualSendRejection = if (clearManualRejection) null else it.manualSendRejection
+            )
         }
+    }
+
+    private fun resetGeoTransferForConnection() {
+        geoTimeoutJob?.cancel()
+        geoTimeoutJob = null
+        geoTransfer.resetForConnection()
+        pendingMilestone = false
+        publishGpsState()
+    }
+
+    private fun endGeoTransferSession() {
+        geoTimeoutJob?.cancel()
+        geoTimeoutJob = null
+        geoTransfer.onConnectionEnded()
+        pendingMilestone = false
+        publishGpsState()
     }
 
     @SuppressLint("MissingPermission")
@@ -879,7 +943,9 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
                 val loc = lastLocation
                 if (loc != null &&
                     state.value.isConnected &&
-                    System.currentTimeMillis() - lastSentTime >= mode.maxSendIntervalMs
+                    !geoTransfer.isPaused &&
+                    !geoTransfer.isSending &&
+                    System.currentTimeMillis() - (geoTransfer.lastSentTime ?: 0L) >= mode.maxSendIntervalMs
                 ) {
                     sendGeo(loc)
                 }
@@ -1060,6 +1126,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
     companion object {
         const val ACTION_KEEP_ALIVE = "info.skyblond.nsp.KEEP_ALIVE"
         private const val CACHED_LOCATION_TTL_MS = 2 * 60_000L
+        private const val GEO_WRITE_TIMEOUT_MS = 10_000L
         private const val SLEEP_GRACE_MS = 2_000L
         private const val WAKE_ACTIVE_WINDOW_MS = 5 * 60_000L
         private const val MAX_WAKE_PROBE_RETRIES = 2

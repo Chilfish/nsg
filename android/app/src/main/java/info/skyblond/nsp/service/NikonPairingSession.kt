@@ -23,7 +23,6 @@ import androidx.core.content.ContextCompat
 import info.skyblond.nsp.R
 import info.skyblond.nsp.ble.BleEvent
 import info.skyblond.nsp.ble.CameraInfo
-import info.skyblond.nsp.ble.GeoPayloadGenerator
 import info.skyblond.nsp.ble.TimePayloadGenerator
 import info.skyblond.nsp.ble.CameraBleManager
 import info.skyblond.nsp.ble.protocol.NikonPairingEngine
@@ -74,9 +73,8 @@ class NikonPairingSession(
         fun onStandbyWakeProbe(delayMs: Long)
         /** Ask the service to retry after [delayMs] instead of hammering the camera. */
         fun onRetryScheduled(delayMs: Long)
-        fun onGeoWriteCompleted()
+        fun onGeoWriteResult(result: GeoWriteResult)
         fun onCameraInfo(info: CameraInfo)
-        fun provideLocationForSync(): android.location.Location?
     }
 
     private val pairingEngine = NikonPairingEngine()
@@ -909,7 +907,7 @@ class NikonPairingSession(
     }
 
     /** Push the phone clock to the camera (TIME characteristic). */
-    fun writeTime(syncLocation: Boolean) {
+    fun writeTime() {
         if (bleManager == null) {
             pendingTimeSync = true
             return
@@ -917,18 +915,6 @@ class NikonPairingSession(
         val now = java.time.ZonedDateTime.now()
         val timePayload = TimePayloadGenerator.build(now)
         bleManager?.writeTime(timePayload)
-        if (syncLocation) {
-            host.provideLocationForSync()?.let { loc ->
-                writeGeo(
-                    GeoPayloadGenerator.build(
-                        latitude = loc.latitude,
-                        longitude = loc.longitude,
-                        altitude = loc.altitude,
-                        timestamp = now
-                    )
-                )
-            }
-        }
         host.log(context.getString(R.string.log_time_synced))
     }
 
@@ -2087,7 +2073,13 @@ class NikonPairingSession(
             }
             if (uuid == CameraBleManager.GEO_UUID) {
                 geoWriteInFlight = false
-                host.onGeoWriteCompleted()
+                host.onGeoWriteResult(
+                    if (status == ATT_GEO_REJECTED) {
+                        GeoWriteResult.Rejected(status)
+                    } else {
+                        GeoWriteResult.Failed(status)
+                    }
+                )
                 val target = savedCamera
                 if (status == ATT_GEO_REJECTED && !userDisconnected && target != null) {
                     if (geoRejectRetryCount < MAX_GEO_REJECT_RETRIES) {
@@ -2251,7 +2243,7 @@ class NikonPairingSession(
             CameraBleManager.GEO_UUID -> {
                 geoRejectRetryCount = 0
                 geoWriteInFlight = false
-                host.onGeoWriteCompleted()
+                host.onGeoWriteResult(GeoWriteResult.Acknowledged)
                 host.updateState(ConnectionState.Ready)
                 host.log(context.getString(R.string.log_gps_write_success))
                 pumpGeoWrite()

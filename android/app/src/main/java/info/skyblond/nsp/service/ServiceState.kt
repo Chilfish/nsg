@@ -47,6 +47,29 @@ sealed class ConnectionState {
             this is Discovering || this is Pairing || this is Bonding
 }
 
+/**
+ * Lifecycle of the in-flight GEO write. "Sent" means the camera acknowledged the write,
+ * not that the payload has been applied to a photo.
+ */
+sealed class LocationTransferState {
+    data object Idle : LocationTransferState()
+    data object Sending : LocationTransferState()
+    data object Sent : LocationTransferState()
+    data class Failed(val reason: String) : LocationTransferState()
+}
+
+/** Result of a GEO characteristic write reported by the BLE layer. */
+sealed class GeoWriteResult {
+    /** ATT acknowledgement: the camera accepted the payload. */
+    data object Acknowledged : GeoWriteResult()
+
+    /** The camera explicitly rejected the payload (ATT 0x80). */
+    data class Rejected(val status: Int) : GeoWriteResult()
+
+    /** The write failed without an explicit camera rejection. */
+    data class Failed(val status: Int) : GeoWriteResult()
+}
+
 enum class ActivityKind { Connected, Disconnected, Location, Clock, Paired, Error, Info }
 
 /** A friendly, user-facing key moment shown in the lightweight activity card on Home. */
@@ -63,7 +86,10 @@ data class GpsState(
     val longitude: Double? = null,
     val accuracyMeters: Float? = null,
     val lastFixTime: Long? = null,
+    /** Time of the last GEO write the camera acknowledged, used for throttling and "Last shared". */
     val lastSentTime: Long? = null,
+    /** Progress of the latest GEO write for UI feedback. */
+    val transferState: LocationTransferState = LocationTransferState.Idle,
     /** Number of GEO payloads accepted by the camera in this service lifetime. */
     val sentCount: Int = 0,
     /** Why the last manual send/sync was refused; cleared once a usable fix arrives or a send succeeds. */

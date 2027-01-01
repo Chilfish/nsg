@@ -65,6 +65,7 @@ import info.skyblond.nsp.service.ActivityEvent
 import info.skyblond.nsp.service.ActivityKind
 import info.skyblond.nsp.service.ConnectionState
 import info.skyblond.nsp.service.LocationQuality
+import info.skyblond.nsp.service.LocationTransferState
 import info.skyblond.nsp.ui.theme.Motion
 import java.time.Instant
 import java.time.ZoneId
@@ -464,6 +465,25 @@ private fun HeroDetail(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
                         )
+                    }
+                    when (val transfer = gps.transferState) {
+                        is LocationTransferState.Sending -> Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            AppLoadingIndicator(size = 12.dp, color = muted)
+                            Text(
+                                text = stringResource(R.string.home_location_sending),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = muted
+                            )
+                        }
+                        is LocationTransferState.Failed -> Text(
+                            text = stringResource(R.string.gps_not_sent, transfer.reason),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        LocationTransferState.Idle, LocationTransferState.Sent -> Unit
                     }
                 }
             }
