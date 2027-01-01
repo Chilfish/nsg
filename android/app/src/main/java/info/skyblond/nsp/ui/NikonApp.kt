@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import info.skyblond.nsp.data.DiscoveredCamera
+import info.skyblond.nsp.data.LocationAccuracy
 import info.skyblond.nsp.data.LocationRefreshMode
 import info.skyblond.nsp.data.PairedCamera
 import info.skyblond.nsp.data.PairingDataSelection
@@ -51,6 +52,7 @@ class AppActions(
     val onSyncClockChange: (Boolean) -> Unit = {},
     val onGpsEnabledChange: (Boolean) -> Unit = {},
     val onLocationRefreshChange: (LocationRefreshMode) -> Unit = {},
+    val onLocationAccuracyChange: (LocationAccuracy) -> Unit = {},
     val onSpoofNameChange: (String) -> Unit = {},
     val onFixedDeviceIdChange: (String) -> Unit = {},
     val onAllowBackground: () -> Unit = {},
@@ -199,6 +201,7 @@ fun NikonApp(
                     onSyncClockChange = actions.onSyncClockChange,
                     onGpsEnabledChange = actions.onGpsEnabledChange,
                     onLocationRefreshChange = actions.onLocationRefreshChange,
+                    onLocationAccuracyChange = actions.onLocationAccuracyChange,
                     onSpoofNameChange = actions.onSpoofNameChange,
                     onFixedDeviceIdChange = actions.onFixedDeviceIdChange,
                     onAllowBackground = actions.onAllowBackground,

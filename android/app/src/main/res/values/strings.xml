@@ -221,6 +221,12 @@
     <string name="settings_location_refresh_power_saver_desc">On connect, then every 5 minutes</string>
     <string name="settings_location_refresh_balanced_desc">About every minute, or when you move</string>
     <string name="settings_location_refresh_realtime_desc">Every 15 seconds while you move</string>
+    <string name="settings_location_accuracy_title">Sending accuracy</string>
+    <string name="settings_location_accuracy_10">10 m</string>
+    <string name="settings_location_accuracy_20">20 m</string>
+    <string name="settings_location_accuracy_50">50 m</string>
+    <string name="settings_location_accuracy_100">100 m</string>
+    <string name="settings_location_accuracy_desc">Skip fixes with horizontal error above %1$d m</string>
     <string name="settings_default_camera_title">Preferred camera</string>
     <string name="settings_default_camera_body">Used when you have more than one camera</string>
     <string name="settings_background_title">Allow background running</string>

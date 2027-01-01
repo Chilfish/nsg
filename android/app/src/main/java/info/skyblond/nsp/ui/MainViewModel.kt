@@ -13,6 +13,7 @@ import androidx.lifecycle.viewModelScope
 import info.skyblond.nsp.BuildConfig
 import info.skyblond.nsp.ble.CameraInfo
 import info.skyblond.nsp.data.DiscoveredCamera
+import info.skyblond.nsp.data.LocationAccuracy
 import info.skyblond.nsp.data.LocationRefreshMode
 import info.skyblond.nsp.data.PairedCamera
 import info.skyblond.nsp.data.PairingDataSelection
@@ -83,7 +84,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 gpsEnabled = settingsRepository.gpsEnabled(),
                 spoofName = settingsRepository.spoofControllerName() ?: "",
                 fixedDeviceId = settingsRepository.fixedDeviceIdRaw() ?: "",
-                locationRefreshMode = settingsRepository.locationRefreshMode()
+                locationRefreshMode = settingsRepository.locationRefreshMode(),
+                locationAccuracy = settingsRepository.locationAccuracy()
             )
         }
     }
@@ -317,6 +319,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         service?.onLocationRefreshChanged()
     }
 
+    fun setLocationAccuracy(accuracy: LocationAccuracy) {
+        settingsRepository.setLocationAccuracy(accuracy)
+        _uiState.update { it.copy(locationAccuracy = accuracy) }
+        service?.onLocationAccuracyChanged()
+    }
+
     fun setSpoofName(value: String) {
         val sanitized = value.filter { it.code < 128 }.take(32)
         settingsRepository.setSpoofControllerName(sanitized)
@@ -369,6 +377,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val syncClock: Boolean = true,
         val gpsEnabled: Boolean = true,
         val locationRefreshMode: LocationRefreshMode = LocationRefreshMode.BALANCED,
+        val locationAccuracy: LocationAccuracy = LocationAccuracy.DEFAULT,
         val spoofName: String = "",
         val fixedDeviceId: String = ""
     )

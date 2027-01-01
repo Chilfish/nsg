@@ -182,6 +182,7 @@ private fun PreviewSettings() {
             onSyncClockChange = {},
             onGpsEnabledChange = {},
             onLocationRefreshChange = {},
+            onLocationAccuracyChange = {},
             onSpoofNameChange = {},
             onFixedDeviceIdChange = {},
             onAllowBackground = {},

@@ -221,6 +221,12 @@
     <string name="settings_location_refresh_power_saver_desc">连接时发送一次，之后每 5 分钟</string>
     <string name="settings_location_refresh_balanced_desc">约每分钟一次，或在你移动时</string>
     <string name="settings_location_refresh_realtime_desc">移动时每 15 秒更新一次</string>
+    <string name="settings_location_accuracy_title">发送精度</string>
+    <string name="settings_location_accuracy_10">10 米</string>
+    <string name="settings_location_accuracy_20">20 米</string>
+    <string name="settings_location_accuracy_50">50 米</string>
+    <string name="settings_location_accuracy_100">100 米</string>
+    <string name="settings_location_accuracy_desc">忽略水平误差超过 %1$d 米的定位</string>
     <string name="settings_default_camera_title">首选相机</string>
     <string name="settings_default_camera_body">有多台相机时使用</string>
     <string name="settings_background_title">允许后台运行</string>
