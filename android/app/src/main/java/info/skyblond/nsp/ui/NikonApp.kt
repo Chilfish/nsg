@@ -42,6 +42,7 @@ class AppActions(
     val onConnect: (PairedCamera) -> Unit = {},
     val onDisconnect: () -> Unit = {},
     val onSyncNow: () -> Unit = {},
+    val onSendLocation: () -> Unit = {},
     val onAutoExtract: (PairedCamera) -> Unit = {},
     val onSetDefault: (PairedCamera) -> Unit = {},
     val onDelete: (PairedCamera) -> Unit = {},
@@ -237,7 +238,8 @@ fun NikonApp(
             camera = camera,
             uiState = uiState,
             onDismiss = { detailsCameraName = null },
-            onResetPairing = actions.onResetPairing
+            onResetPairing = actions.onResetPairing,
+            onSendLocation = actions.onSendLocation
         )
     }
 }

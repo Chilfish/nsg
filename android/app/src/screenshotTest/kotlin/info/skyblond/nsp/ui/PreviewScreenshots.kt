@@ -14,6 +14,7 @@ import info.skyblond.nsp.service.GpsState
 import info.skyblond.nsp.service.LocationPermission
 import info.skyblond.nsp.service.LocationQuality
 import info.skyblond.nsp.service.LocationStatus
+import info.skyblond.nsp.service.LocationTransferState
 import info.skyblond.nsp.ui.theme.NikonSmartGPSTheme
 import info.skyblond.nsp.update.DownloadState
 import info.skyblond.nsp.update.UpdateAsset
@@ -37,6 +38,7 @@ private val previewGps = GpsState(
     latitude = 12.3456,
     longitude = 123.4567,
     accuracyMeters = 8f,
+    altitudeMeters = 12.0,
     lastFixTime = 1_767_000_000_000L,
     lastSentTime = 1_767_000_000_000L
 )
@@ -55,7 +57,8 @@ private fun previewState(
     discovered: List<DiscoveredCamera> = emptyList(),
     autoConnect: Boolean = true,
     fixedDeviceId: String = "",
-    activity: List<ActivityEvent> = previewActivity
+    activity: List<ActivityEvent> = previewActivity,
+    gpsEnabled: Boolean = true
 ) = MainViewModel.UiState(
     serviceBound = true,
     connectionState = connectionState,
@@ -68,7 +71,8 @@ private fun previewState(
     activityEvents = activity,
     autoConnect = autoConnect,
     syncClock = true,
-    fixedDeviceId = fixedDeviceId
+    fixedDeviceId = fixedDeviceId,
+    gpsEnabled = gpsEnabled
 )
 
 @Composable
@@ -205,6 +209,32 @@ private fun ScreenshotHomeRejected() {
         previewState(
             connectionState = ConnectionState.Ready,
             gps = previewGps.copy(status = LocationStatus.Rejected(LocationQuality.Rejection.Stale))
+        )
+    )
+}
+
+@Preview(name = "Home – sending location", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotHomeSending() {
+    PreviewApp(
+        previewState(
+            connectionState = ConnectionState.Ready,
+            gps = previewGps.copy(transferState = LocationTransferState.Sending)
+        )
+    )
+}
+
+@Preview(name = "Home – location transfer failed", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotHomeTransferFailed() {
+    PreviewApp(
+        previewState(
+            connectionState = ConnectionState.Ready,
+            gps = previewGps.copy(
+                transferState = LocationTransferState.Failed("the camera did not respond in time")
+            )
         )
     )
 }
@@ -416,7 +446,45 @@ private fun ScreenshotCameraDetails() {
             camera = previewCamera,
             uiState = previewState(connectionState = ConnectionState.Ready, gps = previewGps),
             onDismiss = {},
-            onResetPairing = {}
+            onResetPairing = {},
+            onSendLocation = {}
+        )
+    }
+}
+
+@Preview(name = "Camera details – not connected", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotCameraDetailsNotConnected() {
+    NikonSmartGPSTheme(dynamicColor = false) {
+        CameraDetailsSheet(
+            camera = previewCamera,
+            uiState = previewState(connectionState = ConnectionState.Idle, gps = previewGps),
+            onDismiss = {},
+            onResetPairing = {},
+            onSendLocation = {}
+        )
+    }
+}
+
+@Preview(name = "Camera details – GPS off", showSystemUi = true, widthDp = 412, heightDp = 915)
+@PreviewTest
+@Composable
+private fun ScreenshotCameraDetailsGpsOff() {
+    NikonSmartGPSTheme(dynamicColor = false) {
+        CameraDetailsSheet(
+            camera = previewCamera,
+            uiState = previewState(
+                connectionState = ConnectionState.Ready,
+                gps = previewGps.copy(
+                    status = LocationStatus.Off,
+                    transferState = LocationTransferState.Idle
+                ),
+                gpsEnabled = false
+            ),
+            onDismiss = {},
+            onResetPairing = {},
+            onSendLocation = {}
         )
     }
 }
